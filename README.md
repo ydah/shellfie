@@ -1,6 +1,7 @@
-<p align="center">
-  <img src="assets/logo-header.svg" alt="Shellfie header logo">
-</p>
+<h1 align="center">
+  <a href="https://ydah.github.io/shellfie/"><img src="assets/logo-header.svg" width="320" alt=""></a><br>
+  shellfie
+</h1>
 
 <p align="center">
   <strong>Deterministic terminal visuals and executable sessions from YAML</strong>
@@ -8,18 +9,11 @@
 
 <p align="center">
   <a href="https://rubygems.org/gems/shellfie"><img src="https://img.shields.io/gem/v/shellfie?style=flat-square&amp;label=gem&amp;color=319e8c&amp;logo=rubygems&amp;logoColor=white" alt="RubyGems version"></a>
-  <a href="https://rubygems.org/gems/shellfie"><img src="https://img.shields.io/gem/dt/shellfie?style=flat-square&amp;label=downloads&amp;color=4d69af" alt="Total RubyGems downloads"></a>
   <a href="shellfie.gemspec"><img src="https://img.shields.io/badge/Ruby-3.0%2B-cc342d?style=flat-square&amp;logo=ruby&amp;logoColor=white" alt="Ruby &gt;= 3.0.0"></a>
   <a href="https://github.com/ydah/shellfie/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/shellfie/ci.yml?style=flat-square&amp;branch=main&amp;label=CI" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-356aa0?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/ydah/shellfie/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/shellfie/codeql.yml?style=flat-square&amp;branch=main&amp;label=CodeQL" alt="CodeQL status"></a>
-  <a href="https://ydah.github.io/shellfie/"><img src="https://img.shields.io/badge/website-project-317a66?style=flat-square" alt="Website"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-history-626b80?style=flat-square" alt="Changelog"></a>
-  <a href="https://github.com/ydah/shellfie/issues"><img src="https://img.shields.io/github/issues/ydah/shellfie?style=flat-square&amp;label=issues" alt="Open issues"></a>
-</p>
+<p align="center"><a href="https://ydah.github.io/shellfie/">Website</a></p>
 
 <p align="center">
   <a href="#features">Features</a> ·
