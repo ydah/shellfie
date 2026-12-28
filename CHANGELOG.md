@@ -23,6 +23,8 @@
 - Fix charset, keypad, and private control sequences leaking into output as text.
 - Stop `doctor` from failing when ImageMagick lacks SVG support, which rendering never uses.
 - Stop `format` from silently deleting YAML comments; `--force` drops them.
+- Give generated files and PNG sequence directories normal permissions instead of owner-only ones.
+- Keep `selected` lines highlighted in animations.
 - Fix commands echoed twice in sessions when the shell starts slowly.
 - Fix wide characters erased when inserting cells in front of them.
 - Write SVG, HTML, and formatted configuration files with LF line endings on Windows, so `format --check` passes after `format`.

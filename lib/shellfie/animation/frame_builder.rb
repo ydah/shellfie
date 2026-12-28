@@ -166,7 +166,7 @@ module Shellfie
             { output: output, output_color: line.output_color }
           end)
         end
-        data
+        line.selected ? data.map { |entry| entry.merge(selected: true) } : data
       end
 
       def cursor_command_line(frame)
@@ -189,10 +189,12 @@ module Shellfie
               command: command,
               output: nil,
               prompt_color: line_data[:prompt_color],
-              command_color: line_data[:command_color]
+              command_color: line_data[:command_color],
+              selected: line_data[:selected] || false
             )
           else
-            Line.new(prompt: nil, command: nil, output: line_data[:output], output_color: line_data[:output_color])
+            Line.new(output: line_data[:output], output_color: line_data[:output_color],
+                     selected: line_data[:selected] || false)
           end
         end
       end
