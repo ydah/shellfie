@@ -26,7 +26,7 @@ module Shellfie
                   %w[-c:v libx264 -pix_fmt yuv420p -movflags +faststart]
                 when 'webm'
                   filters << 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
-                  %w[-c:v libvpx-vp9 -pix_fmt yuva420p]
+                  %w[-c:v libvpx-vp9 -pix_fmt yuva420p -row-mt 1 -cpu-used 2]
                 when 'apng'
                   filters << 'format=rgba'
                   options = ['-plays', (loop_count || (loop ? 0 : 1)).to_s]
