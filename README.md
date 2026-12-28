@@ -114,6 +114,15 @@ shellfie generate terminal.yml -o terminal.png
 
 Without `-o`, Shellfie writes `terminal.png` beside the input. `shf` is available as a short alias for `shellfie`.
 
+Or skip the configuration and render the output of any command:
+
+```bash
+ls -l --color=always | shellfie generate - --text --command "ls -l" --title files -o files.png
+shellfie generate build.log --text -o build.png
+```
+
+The window fits the text; lines longer than 160 columns wrap. Most programs drop colors when their output is piped, so ask for them with options such as `--color=always`.
+
 ### Output Formats
 
 | Kind | Formats |
@@ -128,7 +137,7 @@ Animated SVG plays in browsers and in GitHub READMEs, is usually much smaller th
 shellfie generate demo.yml -o demo.svg
 ```
 
-With Apple Color Emoji, raster output draws couples and families as their first person; Noto Color Emoji covers every sequence.
+With Apple Color Emoji, raster output draws couples with a heart as their first person; Noto Color Emoji covers every sequence.
 
 Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 
@@ -329,6 +338,9 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | --- | --- |
 | `-o, --output PATH` | Output path or `{name}-{theme}-{scale}.{format}` template |
 | `--preset NAME` | Exact `readme`, `ogp`, `widescreen`, `standard`, or `vertical` canvas |
+| `--text` | Read the input as terminal output instead of YAML |
+| `--command TEXT` | Show a command above the output of `--text` |
+| `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |
 | `-a, --animate` | Render animation |
@@ -347,7 +359,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--no-header` | Hide window chrome |
 | `--force` | Replace an existing output |
 
-`run`, `record`, and `replay` also accept `--theme`, `--color-scheme`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
+`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
 
 ### Advanced Controls
 

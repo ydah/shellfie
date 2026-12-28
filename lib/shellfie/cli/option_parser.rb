@@ -58,6 +58,7 @@ module Shellfie
                 shellfie generate config.yml -o terminal.png
                 shellfie generate config.yml -o demo.gif --animate
                 shellfie generate config.yml -o retina.png --scale 2
+                ls -l --color=always | shellfie generate - --text -o listing.png
                 shellfie init > my-config.yml
                 shellfie themes
 
@@ -136,6 +137,8 @@ module Shellfie
             opts.on('-o', '--output PATH', 'Output path or {name}-{theme}-{scale}.{format} template') do |path|
               options.output = path
             end
+            opts.on('--text', 'Read INPUT_FILE as terminal output instead of YAML') { options.text = true }
+            opts.on('--command TEXT', 'Show a command above the output of --text') { |text| options.command = text }
             appearance_options(opts, options)
             opts.on('-a', '--animate', 'Render animated output') { options.animate = true }
             opts.on('--preset NAME', 'readme, ogp, widescreen, standard, or vertical') do |name|
@@ -199,6 +202,7 @@ module Shellfie
         end
 
         def appearance_options(opts, options)
+          opts.on('--title TEXT', 'Override the window title') { |value| options.title = value }
           opts.on('-t', '--theme NAME', 'Override theme (macos, ubuntu, windows)') { |value| options.theme = value }
           opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
             options.color_scheme = value

@@ -7,6 +7,7 @@ require_relative 'rendering/transcript_renderer'
 module Shellfie
   class CLI
     require_relative 'cli/generate'
+    require_relative 'cli/text_input'
     require_relative 'cli/info'
     require_relative 'cli/run'
     require_relative 'cli/authoring'

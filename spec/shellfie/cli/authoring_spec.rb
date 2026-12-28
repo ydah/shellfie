@@ -26,7 +26,7 @@ RSpec.describe Shellfie::CLI do
     # The words before the cursor, followed by the expected candidates.
     completions = {
       %w[shellfie re] => %w[record replay],
-      %w[shellfie generate --co] => %w[--color-scheme],
+      %w[shellfie generate --co] => %w[--command --color-scheme],
       %w[shellfie generate a.yml -s] => %w[-s],
       ['shellfie', 'generate', 'a.yml', '-s', ''] => %w[1 2 3],
       %w[shellfie validate --format j] => %w[json junit],
@@ -142,6 +142,26 @@ RSpec.describe Shellfie::CLI do
 
       expect { cli.run }.to output(/Stopped/).to_stdout
       expect(rendered).to match([include('First', '#2e3440'), include('Second', '#2e3440')])
+    end
+  end
+
+  it 'watches terminal output' do
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'build.log')
+      output = File.join(dir, 'out.svg')
+      File.write(input, "first: [\n")
+      cli = described_class.new(['watch', input, '--text', '-o', output, '--quiet'])
+      rendered = []
+      allow(cli).to receive(:sleep) do
+        rendered << File.read(output)
+        raise Interrupt if rendered.size == 2
+
+        File.write(input, "second: [\n")
+        File.utime(Time.now, Time.now + 5, input)
+      end
+
+      expect { cli.run }.to output(/Stopped/).to_stdout
+      expect(rendered).to match([include('first: ['), include('second: [')])
     end
   end
 

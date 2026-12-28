@@ -41,6 +41,7 @@ module Shellfie
 
       def validate_generate_request(input_files, options)
         raise ConfigError, 'Input file is required' if input_files.empty?
+        raise ConfigError, '--command requires --text' if options.command && !options.text
         raise ConfigError, 'Output is required when reading stdin' if !options.output && input_files.include?('-')
         if options.output == '-' && input_files.size > 1
           raise ConfigError,
@@ -59,7 +60,7 @@ module Shellfie
       end
 
       def build_render_jobs(input_files, options, default_output:)
-        configs = input_files.to_h { |input_file| [input_file, apply_overrides(Parser.parse(input_file), options)] }
+        configs = input_files.to_h { |input_file| [input_file, apply_overrides(read_input(input_file, options), options)] }
         input_files.map do |input_file|
           config = configs.fetch(input_file)
           animate = animation_output?(config, options)
@@ -74,6 +75,12 @@ module Shellfie
           validate_output_mode(format, animate, options)
           [config, animate, format, output_path]
         end
+      end
+
+      def read_input(input_file, options)
+        return Parser.parse(input_file) unless options.text
+
+        TextInput.parse(input_file, command: options.command, theme: options.theme)
       end
 
       def render_format_for(options, animate, default_output:)
@@ -238,11 +245,12 @@ module Shellfie
       def apply_overrides(config, options)
         window_overrides = build_window_overrides(options)
         animation_overrides = build_animation_overrides(options)
-        return config if [options.theme, options.color_scheme, options.headless].all?(&:nil?) &&
+        return config if [options.title, options.theme, options.color_scheme, options.headless].all?(&:nil?) &&
                          window_overrides.empty? &&
                          animation_overrides.empty?
 
         values = config.to_h.merge(
+          title: options.title || config.title,
           theme: options.theme || config.theme,
           color_scheme: options.color_scheme || config.color_scheme,
           window: config.window.merge(window_overrides),

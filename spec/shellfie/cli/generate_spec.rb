@@ -61,6 +61,8 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o old.svg] => [5, 'already exists: old.svg (use --force to overwrite)'],
       %w[ok.yml -o missing.svg --check] => [5, 'Output is missing: missing.svg'],
       %w[ok.yml -o old.svg/new.svg] => [5, 'Output directory is not writable'],
+      %w[ok.yml -o new.svg --command ls] => [1, '--command requires --text'],
+      %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
       %w[ok.yml --preset nope] => [2, 'preset must be one of: readme'],
       %w[ok.yml -o new.svg --theme nope] => [2, "Invalid theme 'nope'"]
@@ -102,6 +104,50 @@ RSpec.describe Shellfie::CLI do
         expect(messages).to match(/\ARendering \w+ to -\n\z/)
       end
       expect(shellfie('generate', 'ok.yml', '-o', '-', '--format', 'txt')).to eq([0, "still\n", ''])
+    end
+
+    describe '--text' do
+      def svg(text, *options)
+        File.binwrite('out.log', text)
+        expect(shellfie('generate', 'out.log', '--text', '--format', 'svg', '--no-shadow', '--force', '--quiet', *options)).to eq([0, '', ''])
+        File.read('out.svg')
+      end
+
+      def columns(svg)
+        svg[/<clipPath id="content-clip"><rect x="\d+" y="\d+" width="(\d+)"/, 1].to_i / 8.4
+      end
+
+      it 'renders terminal output in a window that fits it' do
+        text = "\e[32mgreen\e[0m <a>\r\n10%\r100%\n#{'x' * 100}\n\n"
+        expect(columns(svg(text))).to be_between(100, 100.5)
+        expect(columns(svg('日本' * 20))).to be_between(80, 80.5)
+        expect(columns(svg('hi'))).to be_between(30, 32)
+        expect(columns(svg('x' * 500))).to be_between(160, 160.5)
+        expect(columns(svg(text, '--width', '460'))).to be_between(50, 50.5)
+
+        File.binwrite('out.log', "#{text}bad \xff byte\n")
+        expect(shellfie('generate', 'out.log', '--text', '-o', 'out.txt').first).to eq(0)
+        expect(File.read('out.txt', encoding: 'UTF-8'))
+          .to eq("green <a>\n100%\n#{'x' * 100}\n\nbad \uFFFD byte\n")
+      end
+
+      it 'reads standard input and shows a command and a title' do
+        original = $stdin
+        $stdin = StringIO.new("a\nb\n")
+        args = ['-', '--text', '--command', 'ls "x"', '--title', 'My <files>', '--color-scheme', 'nord', '-o', 'new.svg', '--quiet']
+        expect(shellfie('generate', *args)).to eq([0, '', ''])
+        page = File.read('new.svg')
+        expect(page).to include('My &lt;files&gt;', '$ ls &quot;x&quot;', '#2e3440')
+
+        $stdin = StringIO.new('')
+        expect(shellfie('generate', '-', '--text', '--command', 'true', '-o', '-', '--format', 'txt')).to eq([0, "$ true\n", ''])
+        $stdin = StringIO.new("\n")
+        expect(shellfie('generate', '-', '--text', '-o', 'big.svg')).to eq([1, '', "Error: There is no text to render\n"])
+        $stdin = StringIO.new('x' * (Shellfie::Parser::MAX_INCLUDE_BYTES + 1))
+        expect(shellfie('generate', '-', '--text', '-o', 'big.svg')).to eq([1, '', "Error: Text is too large (max 1048576 bytes)\n"])
+      ensure
+        $stdin = original
+      end
     end
 
     it 'chooses formats from the option, the extension, and the kind of configuration' do

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add `generate --text`, which renders the output of any command or a log file without a configuration, with `--command` to show the command above it.
+- Add `--title` to `generate`, `run`, `record`, and `replay`.
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
 - Add CJK text and color emoji, including flags, keycaps, skin tones, and joined emoji, to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.

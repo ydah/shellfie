@@ -137,6 +137,12 @@ module Shellfie
       end
 
       def regenerate(input, options)
+        if options.text
+          @args = [input]
+          run_generate(options)
+          return [File.realpath(input)]
+        end
+
         version = read_configuration_version(input)
         config = version == 2 ? Session::Config.parse(input) : Parser.parse(input)
         @args = [input]
