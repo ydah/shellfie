@@ -30,6 +30,11 @@ RSpec.describe Shellfie::ReproducibilityManifest do
       second = described_class.output_digest(dir)
 
       expect(first).to eq(second).and match(/\A[0-9a-f]{64}\z/)
+      File.rename(File.join(dir, 'frame.png'), File.join(dir, 'other.png'))
+      renamed = described_class.output_digest(dir)
+      File.write(File.join(dir, 'other.png'), 'changed')
+      expect([first, renamed, described_class.output_digest(dir)].uniq.size).to eq(3)
+      expect(described_class.output_digest(File.join(dir, 'missing'))).to be_nil
     end
   end
 end

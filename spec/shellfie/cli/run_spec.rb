@@ -1,0 +1,152 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'json'
+require 'stringio'
+require 'tmpdir'
+require 'shellfie/session/runner'
+
+RSpec.describe Shellfie::CLI do
+  def shellfie(*args)
+    original = [$stdout, $stderr]
+    $stdout = StringIO.new
+    $stderr = StringIO.new
+    status = 0
+    begin
+      described_class.new(args).run
+    rescue SystemExit => e
+      status = e.status
+    end
+    [status, $stdout.string, $stderr.string]
+  ensure
+    $stdout, $stderr = original
+  end
+
+  # The times of every asciicast event; the last one keeps the final pause.
+  def times(cast)
+    cast.lines.drop(1).map { |line| JSON.parse(line).first }
+  end
+
+  def session(outputs: [], **options)
+    File.write('session.yml', JSON.generate({ version: 2, steps: [{ run: 'ls' }, { capture: 'start' }], outputs: outputs, **options }))
+  end
+
+  let(:runs) { [] }
+  let(:recording) do
+    Shellfie::Session::Recording.new(columns: 20, rows: 3).tap do |recording|
+      recording.record('first', delay: 0.5, status: 0)
+      recording.capture('start')
+      recording.record("\r\nsecond", delay: 1.5)
+    end
+  end
+
+  around do |example|
+    Dir.mktmpdir('shellfie-run') { |dir| Dir.chdir(dir) { example.run } }
+  end
+
+  before do
+    allow(Gem).to receive(:win_platform?).and_return(false)
+    allow(Shellfie::DependencyChecker).to receive_messages(ensure_imagemagick: nil, ensure_ffmpeg: nil)
+    allow(Shellfie::Session::Runner).to receive(:new) do |config|
+      instance_double(Shellfie::Session::Runner).tap { |runner| allow(runner).to receive(:run) { (runs << config) && recording } }
+    end
+  end
+
+  {
+    [%w[run], {}] => [1, 'Session configuration is required'],
+    [%w[replay], {}] => [1, 'Cassette file is required'],
+    [%w[run session.yml], {}] => [1, 'Output is required with -o'],
+    [%w[record session.yml], {}] => [1, 'record requires --cassette PATH or --yaml PATH'],
+    [%w[record session.yml --cassette -], {}] => [1, 'cannot be stdout'],
+    [%w[record session.yml --yaml same --cassette ./same], {}] => [1, 'resolve to the same path'],
+    [%w[record session.yml --cassette session.yml --force], {}] => [1, 'conflicts with the session configuration'],
+    [%w[record session.yml --cassette old.svg], {}] => [5, 'already exists'],
+    [%w[run session.yml], { outputs: [{ path: 'a.svg' }, { path: './a.svg' }] }] => [1, 'resolve to the same path'],
+    [%w[run session.yml], { outputs: [{ path: 'a.svg' }, { path: 'old.svg' }] }] => [5, 'already exists'],
+    [%w[run session.yml], { outputs: [{ path: 'a.gif', capture: 'start' }] }] => [1, 'cannot be rendered as animations'],
+    [%w[run session.yml], { outputs: [{ path: 'a.mp4', transparent: true }] }] => [1, 'MP4 output does not support transparency'],
+    [%w[run session.yml --transparent], { outputs: [{ path: 'a.mp4' }] }] => [1, 'MP4 output does not support transparency'],
+    [%w[run session.yml], { outputs: [{ path: 'seq', format: 'png-sequence' }, { path: 'seq/a.svg' }] }] =>
+      [1, 'conflicts with a PNG sequence directory'],
+    [%w[run session.yml --force], { outputs: [{ path: 'full', format: 'png-sequence' }] }] =>
+      [5, 'Refusing to replace a non-Shellfie directory'],
+    [%w[run session.yml -o a.jpg], {}] => [2, 'format must be one of'],
+    [%w[run session.yml -o a.svg --color-scheme nope], {}] => [2, 'Invalid color_scheme'],
+    [%w[run session.yml -o a.svg --yaml x.yml], {}] => [1, 'invalid option: --yaml'],
+    [%w[replay old.svg -o a.svg --idle-time-limit 0], {}] => [2, 'idle time limit must be positive']
+  }.each do |(args, options), (status, message)|
+    it "rejects #{args.join(' ')} #{options[:outputs]&.map { |output| output[:path] }} before running commands" do
+      session(**options)
+      Dir.mkdir('full')
+      File.write('full/notes.txt', 'keep')
+      File.write('old.svg', 'keep')
+      before = Dir.glob('**/*')
+
+      expect(shellfie(*args)).to match([status, '', include(message)])
+      expect(runs).to eq([])
+      expect(Dir.glob('**/*')).to eq(before)
+      expect(File.read('old.svg')).to eq('keep')
+    end
+  end
+
+  it 'does not run sessions on native Windows' do
+    session
+    allow(Gem).to receive(:win_platform?).and_return(true)
+    expect(shellfie(*%w[run session.yml -o a.txt])).to match([4, '', include('not supported on native Windows')])
+    expect(runs).to eq([])
+  end
+
+  it 'writes every configured output next to the session file' do
+    Dir.mkdir('sub')
+    session(outputs: [{ path: 'out/all.svg', scale: 2, shadow: false }, { path: 'start.txt', capture: 'start' }, { path: 'all.ansi' },
+                      { path: 'move.svg', animate: true }, { path: 'all.cast' }])
+    File.rename('session.yml', 'sub/session.yml')
+
+    status, output, messages = shellfie('run', 'sub/session.yml')
+    expect([status, output]).to eq([0, ''])
+    written = %w[out/all.svg start.txt all.ansi move.svg all.cast].map { |path| File.join('sub', path) }
+    expect(messages.lines.map { |line| File.basename(line.chomp) }).to eq(written.map { |path| File.basename(path) })
+    expect(written).to all(satisfy { |path| File.file?(path) })
+    expect(File.read('sub/out/all.svg')).to include('first', 'second').and(satisfy { |svg| !svg.include?('shellfie-frames') })
+    expect(File.read('sub/start.txt')).to eq("first\n")
+    expect(File.read('sub/move.svg')).to include('shellfie-frames')
+    expect(times(File.read('sub/all.cast'))).to eq([0.0, 0.5, 2.0])
+
+    expect(shellfie('run', 'sub/session.yml', '--force', '--quiet')).to eq([0, '', ''])
+  end
+
+  it 'prefers the output and appearance options over the session file' do
+    session(outputs: [{ path: 'ignored.svg' }], theme: 'macos')
+    expect(shellfie(*%w[run session.yml -o one.svg --theme ubuntu --color-scheme nord --no-header --quiet]).first).to eq(0)
+    expect(File.read('one.svg')).to include('#2e3440')
+    expect(File).not_to exist('ignored.svg')
+
+    expect(shellfie(*%w[run session.yml -o - --format txt])).to eq([0, "first\nsecond\n", ''])
+    status, cast, messages = shellfie(*%w[run session.yml -o - --format cast --playback-speed 2])
+    expect([status, messages]).to eq([0, ''])
+    expect(times(cast)).to eq([0.0, 0.25, 1.0])
+    expect(shellfie(*%w[run session.yml -o move.svg --animate]).first).to eq(0)
+    expect(File.read('move.svg')).to include('shellfie-frames')
+  end
+
+  it 'records cassettes and editable files that can be rendered again' do
+    session
+    expect(shellfie(*%w[record session.yml --cassette rec/a.json --yaml rec/b.yml]))
+      .to eq([0, '', "Recorded: rec/a.json\nRecorded: rec/b.yml\n"])
+    expect(shellfie(*%w[record session.yml --cassette rec/a.json --yaml rec/b.yml --force --quiet])).to eq([0, '', ''])
+    expect(shellfie(*%w[run session.yml -o x.txt --cassette rec/c.json --quiet])).to eq([0, '', ''])
+
+    runs.clear
+    expect(shellfie(*%w[replay rec/a.json -o - --format txt])).to eq([0, "first\nsecond\n", ''])
+    expect(shellfie(*%w[replay rec/c.json -o - --format txt])).to eq([0, "first\nsecond\n", ''])
+    cast = shellfie(*%w[replay rec/a.json -o - --format cast --idle-time-limit 1])[1]
+    expect(times(cast)).to eq([0.0, 0.5, 1.5])
+    expect(shellfie(*%w[replay rec/a.json --quiet])).to match([1, '', include('Output is required')])
+    expect(shellfie(*%w[replay rec/a.json -o a.svg --theme ubuntu --color-scheme nord])).to match([0, '', /\AGenerated: /])
+    expect(File.read('a.svg')).to include('#2e3440')
+    expect(runs).to eq([])
+
+    expect(shellfie(*%w[generate rec/b.yml -o b.txt --quiet]).first).to eq(0)
+    expect(File.read('b.txt')).to include('second')
+  end
+end
