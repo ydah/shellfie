@@ -70,6 +70,41 @@ RSpec.describe Shellfie::Terminal::Screen do
     expect(screen.to_s).to eq('aXY')
   end
 
+  {
+    'moves up and stops at the first row' => ["\e[3;2H\e[AX\e[9AY", ['  Y', ' X']],
+    'moves down and stops at the last row' => ["\e[2BX\e[9BY", ['', '', 'X', ' Y']],
+    'moves right and stops at the last column' => ["\e[2CX\e[9CY", ['  X  Y']],
+    'moves left and stops at the first column' => ["abcd\e[2DX\e[9DY", ['YbXd']],
+    'moves to the start of a following line' => ["ab\e[2EX", ['ab', '', 'X']],
+    'moves to the start of a preceding line' => ["\r\n\r\nab\e[2FX", ['X', '', 'ab']],
+    'moves to an absolute column' => ["abcd\e[2GX\e[99GY", ['aXcd Y']],
+    'addresses positions from one and clamps them' => ["\e[2;3HX\e[HY\e[99;99HZ", ['Y', '  X', '', '     Z']],
+    'erases to the end of the line' => ["abcd\e[3G\e[K", ['ab']],
+    'erases to the start of the line' => ["abcd\e[2G\e[1K", ['  cd']],
+    'erases the whole line' => ["abcd\r\nef\e[2K", ['abcd']],
+    'erases to the end of the display' => ["ab\r\ncd\r\nef\e[2;2H\e[J", %w[ab c]],
+    'erases to the start of the display' => ["ab\r\ncd\r\nef\e[2;1H\e[1J", ['', ' d', 'ef']],
+    'inserts lines at the cursor' => ["a\r\nb\r\nc\e[2;1H\e[LX", %w[a X b c]],
+    'deletes lines at the cursor' => ["a\r\nb\r\nc\e[1;1H\e[2M", ['c']],
+    'deletes lines only inside the scroll region' => ["a\r\nb\r\nc\r\nd\e[1;3r\e[1;1H\e[M", ['b', 'c', '', 'd']],
+    'scrolls down when reversing past the top' => ["a\r\nb\e[H\eMX", %w[X a b]],
+    'moves up when reversing below the top' => ["a\r\nb\eMX", %w[aX b]],
+    'advances to the start of the next line' => ["ab\eEX", %w[ab X]],
+    'keeps the column when indexing down' => ["ab\eDX", ['ab', '  X']],
+    'restores a saved cursor' => ["a\e7bc\r\n\e8X", ['aXc']]
+  }.each do |behavior, (input, expected)|
+    it behavior do
+      expect(described_class.new(columns: 6, rows: 4).feed(input).lines).to eq(expected)
+    end
+  end
+
+  it 'drops the half of a wide character that an edit splits' do
+    { "a界b\e[3G\e[@" => 'a   b', "a界b\e[3G\e[P" => 'a b', "界\e[2GX" => ' X', "界\e[1GX" => 'X' }
+      .each do |input, expected|
+        expect(described_class.new(columns: 6, rows: 1).feed(input).to_s).to eq(expected), input.inspect
+      end
+  end
+
   it 'scrolls at the bottom of the screen' do
     screen = described_class.new(columns: 8, rows: 2)
 

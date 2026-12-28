@@ -48,6 +48,38 @@ RSpec.describe Shellfie::Session::Cassette do
     end
   end
 
+  it 'accepts the limits of the format and rejects anything outside it' do
+    event = { text: 'x', delay: 0, visible: true, status: 255 }
+    valid = { version: 1, title: 'ok', columns: 500, rows: 200, events: [event], captures: { a: ['x'] },
+              exit_status: 255 }
+    invalid = {
+      'version' => { version: 2 }, 'unknown key' => { extra: 1 }, 'title' => { title: 1 },
+      'zero columns' => { columns: 0 }, 'columns' => { columns: 501 }, 'rows' => { rows: 201 },
+      'events' => { events: {} }, 'event key' => { events: [event.merge(extra: 1)] },
+      'event text' => { events: [event.merge(text: 1)] }, 'negative delay' => { events: [event.merge(delay: -1)] },
+      'visibility' => { events: [event.merge(visible: 'yes')] }, 'screen' => { events: [event.merge(screen: [1])] },
+      'event status' => { events: [event.merge(status: 256)] }, 'captures' => { captures: { a: [1] } },
+      'exit status' => { exit_status: 256 }
+    }
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'session.json')
+      File.write(path, JSON.generate(valid))
+      expect(described_class.read(path)).to have_attributes(exit_status: 255, captures: { a: ['x'] })
+
+      invalid.each do |name, change|
+        File.write(path, JSON.generate(valid.merge(change)))
+        expect { described_class.read(path) }.to raise_error(Shellfie::ParseError), name
+      end
+
+      ['[]', '{'].each do |content|
+        File.write(path, content)
+        expect { described_class.read(path) }.to raise_error(Shellfie::ParseError), content
+      end
+      expect { described_class.read(File.join(dir, 'absent.json')) }.to raise_error(Shellfie::ParseError)
+    end
+  end
+
   it 'renders terminal overwrites as screen snapshots and preserves ANSI style' do
     session = Shellfie::Session::Recording.new(columns: 20, rows: 4)
     session.record("\e[31mprogress 0%\e[0m\r", delay: 0.1)
