@@ -66,6 +66,10 @@ module Shellfie
           draw(convert, "image SrcOver #{x},#{y} #{size},#{size} '#{path}'")
         end
 
+        def point(convert, x, y)
+          draw(convert, "point #{x},#{y}")
+        end
+
         def region(convert, x:, y:, width:, height:)
           convert.region "#{width}x#{height}+#{x}+#{y}"
         end

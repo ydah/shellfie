@@ -148,6 +148,22 @@ RSpec.describe 'raster output', :integration do
     expect(png).to start_with("\x89PNG".b)
   end
 
+  it 'encodes GIFs with every kind of palette' do
+    { 'global' => 256, 'adaptive' => 32, 'theme' => 64 }.each do |palette, colors|
+      config = Shellfie::Config.new(
+        window: { width: 200 }, animation: { palette: palette, gif_colors: colors, dither: false },
+        colors: { background: '#102030' }, frames: [Shellfie::Frame.new(output: "\e[31mred", delay: 100)]
+      )
+
+      Dir.mktmpdir do |dir|
+        image = MiniMagick::Image.open(Shellfie.render(config, output: File.join(dir, 'out.gif'), shadow: false))
+        pixels = image.get_pixels.flatten(1)
+        expect(pixels.uniq.size).to be_between(4, colors), palette
+        expect(pixels.tally.max_by(&:last).first).to eq([16, 32, 48]), palette
+      end
+    end
+  end
+
   it 'encodes GIF frame durations at the requested playback speed and loops forever' do
     config = Shellfie::Config.new(
       window: { width: 200 }, animation: { final_delay: 0, playback_speed: 2, loop: true },
