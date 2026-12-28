@@ -9,7 +9,7 @@ module Shellfie
         'generate' => 'Render outputs from a configuration file',
         'run' => 'Execute and render a version 2 terminal session',
         'record' => 'Run a session and save a cassette or editable YAML',
-        'replay' => 'Render an existing cassette without executing commands',
+        'replay' => 'Render a cassette or asciinema recording without executing commands',
         'new' => 'Create a config from a template',
         'format' => 'Normalize YAML formatting',
         'compile' => 'Print the resolved config or session IR',
@@ -184,8 +184,13 @@ module Shellfie
 
         def replay_parser(options)
           ::OptionParser.new do |opts|
-            opts.banner = 'Usage: shellfie replay SESSION.json [options]'
+            opts.banner = 'Usage: shellfie replay SESSION.json|RECORDING.cast [options]'
             session_output_options(opts, options)
+            opts.on('--idle-time-limit SECONDS', Float, 'Shorten pauses longer than SECONDS') do |value|
+              raise ValidationError, 'idle time limit must be positive' unless value.positive?
+
+              options.idle_time_limit = value
+            end
           end
         end
 

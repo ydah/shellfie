@@ -8,6 +8,7 @@
 - Add CJK text and color emoji to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.
 - Add appearance options such as `--color-scheme`, `--scale`, `--width`, `--no-shadow`, and `--no-header` to `run`, `record`, and `replay`, and accept `generate` options in `watch`.
+- Render asciinema v2 and v3 recordings with `replay`, and shorten long pauses with `--idle-time-limit`.
 - Add DEC line drawing, absolute rows, character erase, scrolling, repeat, back-tab, autowrap mode, and full reset to terminal emulation, and keep safe OSC 8 links from sessions.
 
 ### Changed

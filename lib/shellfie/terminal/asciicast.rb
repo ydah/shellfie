@@ -1,11 +1,17 @@
 # frozen_string_literal: true
 
 require 'json'
+require_relative '../config'
+require_relative '../errors'
+require_relative 'screen'
 
 module Shellfie
   module Terminal
-    # Events are { text:, delay: } with the delay in seconds after the text.
+    # Reads asciinema v2 and v3 and writes v2. Events are { text:, delay: } with the delay in seconds after the text.
     module Asciicast
+      MAX_FRAMES = 450
+      MIN_FRAME_SECONDS = 1.0 / 30
+
       module_function
 
       def dump(columns:, rows:, title:, events:)
@@ -18,6 +24,92 @@ module Shellfie
         end
         lines << [elapsed.round(6), 'o', ''] if events.any? && events.last[:delay].positive?
         [header, *lines].map { |line| "#{JSON.generate(line)}\n" }.join
+      end
+
+      def recording?(content)
+        header = JSON.parse(content.each_line.first.to_s)
+        header.is_a?(Hash) && [2, 3].include?(header['version'])
+      rescue JSON::ParserError
+        false
+      end
+
+      def parse(content, idle_limit: nil)
+        header, *records = content.each_line.reject { |line| line.strip.empty? || line.start_with?('#') }
+                                  .map { |line| JSON.parse(line) }
+        raise TypeError, 'events must be arrays' unless records.all?(Array)
+
+        relative = header['version'] == 3
+        size = relative ? header.fetch('term').values_at('cols', 'rows') : header.values_at('width', 'height')
+        columns, rows = largest_size(size, records)
+        raise ArgumentError, 'invalid terminal size' unless columns.between?(1, 500) && rows.between?(1, 200)
+
+        events = output_events(records, relative: relative)
+        idle_limit ||= header['idle_time_limit']
+        events = limit_idle(events, Float(idle_limit)) if idle_limit
+        status = records.reverse.find { |_time, kind, _data| kind == 'x' }&.last
+        { columns: columns, rows: rows, title: (header['title'] || 'Terminal Session').to_s,
+          events: fit_frames(events, columns, rows), exit_status: status && Integer(status) }
+      rescue JSON::ParserError, KeyError, IndexError, TypeError, NoMethodError, ArgumentError => e
+        raise ParseError, "Invalid asciicast recording: #{e.message}"
+      end
+
+      def limit_idle(events, seconds)
+        events.map { |event| event.merge(delay: [event[:delay], seconds].min) }
+      end
+
+      # ponytail: draws resized recordings on their largest screen; resize the emulator if that looks wrong.
+      def largest_size(size, records)
+        sizes = records.filter_map { |_time, kind, data| data.split('x').map { |value| Integer(value) } if kind == 'r' }
+        [size, *sizes].transpose.map(&:max)
+      end
+
+      def output_events(records, relative:)
+        clock = 0.0
+        output = records.filter_map do |time, kind, data|
+          clock = relative ? clock + Float(time) : Float(time)
+          raise ArgumentError, 'invalid event time' unless clock.finite?
+
+          [clock, String(data)] if kind == 'o'
+        end
+        output.unshift([0.0, '']) if output.any? && output.first.first.positive?
+        output.each_with_index.map do |(time, text), index|
+          following = output[index + 1]&.first || clock
+          { text: text, delay: [following - time, 0.0].max, visible: true }
+        end
+      end
+
+      # Uses fewer frames until the screens of a busy recording fit the character limit for sessions.
+      def fit_frames(events, columns, rows)
+        limit = Config::DEFAULTS[:limits][:max_characters]
+        frames = MAX_FRAMES
+        loop do
+          merged = merge_frames(events, frames)
+          characters = snapshot_characters(merged, columns, rows)
+          return merged if characters <= limit || frames == 1
+
+          frames = [(frames * 0.9 * limit / characters).floor, 1].max
+        end
+      end
+
+      def snapshot_characters(events, columns, rows)
+        screen = Screen.new(columns: columns, rows: rows)
+        events.sum do |event|
+          screen.feed(event[:text])
+          screen.render_lines.sum { |line| line.length + 1 } + event[:delay].to_i.to_s.length + 4
+        end
+      end
+
+      # Joins output that arrives faster than a frame can show, widening the frame only for very long recordings.
+      def merge_frames(events, frames)
+        interval = [MIN_FRAME_SECONDS, events.sum { |event| event[:delay] } / frames].max
+        events.each_with_object([]) do |event, merged|
+          last = merged.last
+          if last && last[:delay] < interval
+            merged[-1] = last.merge(text: last[:text] + event[:text], delay: last[:delay] + event[:delay])
+          else
+            merged << event
+          end
+        end
       end
     end
   end

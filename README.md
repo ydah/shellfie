@@ -139,7 +139,7 @@ Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 | `generate` | Render a version 1 compose configuration |
 | `run` | Execute and render a version 2 terminal session |
 | `record` | Execute a session and save a cassette or editable YAML |
-| `replay` | Render a cassette without executing its commands |
+| `replay` | Render a cassette or an asciinema recording without executing its commands |
 | `new` / `init` | Create or print starter configuration |
 | `format` | Normalize YAML formatting; refuses to drop comments without `--force` |
 | `compile` | Print the resolved configuration or session IR |
@@ -192,6 +192,12 @@ shellfie run session.yml
 shellfie record session.yml --cassette session.json
 shellfie record session.yml --yaml editable-recording.yml
 shellfie replay session.json -o session.gif --animate
+```
+
+`replay` also renders asciinema v2 and v3 recordings. Rapid output is joined into fewer frames to stay within the resource limits:
+
+```bash
+shellfie replay demo.cast -o demo.svg --animate --idle-time-limit 2
 ```
 
 ### Session Actions

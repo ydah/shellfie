@@ -65,7 +65,7 @@ module Shellfie
         input = @args.shift
         raise ConfigError, 'Cassette file is required' unless input
 
-        session = Session::Cassette.read(input)
+        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit)
         render_session_outputs(session, [], base_dir: Dir.pwd, theme: options.theme || 'macos', render: {},
                                             options: options)
       end

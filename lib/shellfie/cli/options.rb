@@ -32,6 +32,7 @@ module Shellfie
       :manifest,
       :cassette,
       :yaml,
+      :idle_time_limit,
       keyword_init: true
     )
   end

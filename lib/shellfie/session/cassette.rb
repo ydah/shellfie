@@ -4,6 +4,7 @@ require 'json'
 require_relative '../errors'
 require_relative '../output_writer'
 require_relative '../session'
+require_relative '../terminal/asciicast'
 
 module Shellfie
   module Session
@@ -22,15 +23,13 @@ module Shellfie
         end
       end
 
-      def self.read(path)
+      def self.read(path, idle_limit: nil)
         raise ParseError, "Cassette file not found: #{path}" unless File.file?(path)
 
         content = File.open(path, 'rb') { |file| file.read(MAX_BYTES + 1) }
         raise ParseError, "Cassette is too large (max #{MAX_BYTES} bytes)" if content.bytesize > MAX_BYTES
 
-        raw = JSON.parse(content, symbolize_names: true)
-        validate(raw)
-
+        raw = parse(content, idle_limit: idle_limit)
         Recording.new(
           columns: raw[:columns],
           rows: raw[:rows],
@@ -41,6 +40,19 @@ module Shellfie
         )
       rescue JSON::ParserError => e
         raise ParseError, "Invalid cassette: #{e.message}"
+      end
+
+      def self.parse(content, idle_limit:)
+        text = content.dup.force_encoding(Encoding::UTF_8).scrub
+        if Terminal::Asciicast.recording?(text)
+          raw = Terminal::Asciicast.parse(text, idle_limit: idle_limit)
+          validate(raw.merge(version: 1))
+          return raw
+        end
+
+        raw = JSON.parse(content, symbolize_names: true)
+        validate(raw)
+        idle_limit ? raw.merge(events: Terminal::Asciicast.limit_idle(raw[:events] || [], idle_limit)) : raw
       end
 
       def self.validate(raw)

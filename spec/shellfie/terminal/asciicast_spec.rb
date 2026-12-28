@@ -1,0 +1,77 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'spec_helper'
+require 'shellfie/session/cassette'
+require 'tmpdir'
+
+RSpec.describe Shellfie::Terminal::Asciicast do
+  def read(*records, **options)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'demo.cast')
+      File.binwrite(path, records.map { |record| "#{record.is_a?(String) ? record : JSON.generate(record)}\n" }.join)
+      Shellfie::Session::Cassette.read(path, **options)
+    end
+  end
+
+  let(:header) { { version: 2, width: 20, height: 3, title: 'Demo' } }
+
+  it 'reads version 2 output with absolute times and ignores input' do
+    session = read(header, [0.5, 'o', '$ '], [1.0, 'i', 'x'], [1.5, 'o', "日本\r\n"], [2.0, 'm', ''])
+
+    expect(session.screen.lines).to eq(['$ 日本'])
+    expect(session.events.map { |event| event[:delay] }).to eq([0.5, 1.0, 0.5])
+    expect(session.to_h).to include(title: 'Demo', columns: 20, rows: 3)
+  end
+
+  it 'reads version 3 output with relative times, comments, resizes, and an exit status' do
+    session = read({ version: 3, term: { cols: 10, rows: 2 } }, '# note', [0.0, 'o', 'a'], [1.0, 'r', '30x1'],
+                   [0.5, 'o', 'b'], [0.25, 'x', '3'])
+
+    expect(session.events.map { |event| event.values_at(:text, :delay) }).to eq([['a', 1.5], ['b', 0.25]])
+    expect(session.to_h).to include(columns: 30, rows: 2, exit_status: 3)
+  end
+
+  it 'shortens idle time from the header unless a limit is given' do
+    records = [header.merge(idle_time_limit: 2), [0, 'o', 'a'], [60, 'o', 'b']]
+
+    expect(read(*records).events.first[:delay]).to eq(2)
+    expect(read(*records, idle_limit: 0.5).events.first[:delay]).to eq(0.5)
+  end
+
+  it 'joins rapid output so that long recordings fit the frame limit' do
+    output = Array.new(20_000) { |index| [index * 0.01, 'o', (index % 10).to_s] }
+    session = read(header, *output)
+
+    expect(session.events.size).to be_between(400, 451)
+    expect(session.events.sum { |event| event[:delay] }).to be_within(0.001).of(199.99)
+    expect(session.events.map { |event| event[:text] }.join.size).to eq(20_000)
+    expect(session.render_config(theme: 'macos', animated: true).frames.size).to be <= 451
+  end
+
+  it 'uses fewer frames when full screens would exceed the character limit' do
+    output = Array.new(1_000) { |index| [index * 0.1, 'o', "#{index} #{'x' * 90}\r\n"] }
+    session = read(header.merge(width: 100, height: 30), *output)
+
+    config = session.render_config(theme: 'macos', animated: true)
+    expect(config.frames.size).to be_between(40, 100)
+    expect(config.frames.last.screen.join).to include('999 x')
+  end
+
+  it 'round-trips its own output' do
+    events = [{ text: "one\r\n", delay: 0.5 }, { text: 'two', delay: 1.0 }]
+    cast = described_class.dump(columns: 20, rows: 3, title: 'Demo', events: events)
+
+    expect(read(*cast.lines(chomp: true)).screen.lines).to eq(%w[one two])
+  end
+
+  it 'reports malformed recordings as parse errors' do
+    [
+      [header, ['x', 'o', 'a']], [header, '{'], [header, 5], [header, [0, 'r', 'wide']], [header, [0, 'r', '5']],
+      [{ version: 2 }], [{ version: 3 }], [header.merge(width: 501)], [header, '[1e999, "o", "a"]', [0, 'o', 'b']],
+      [header, [0, 'x', '999']]
+    ].each do |records|
+      expect { read(*records) }.to raise_error(Shellfie::ParseError), records.inspect
+    end
+  end
+end
