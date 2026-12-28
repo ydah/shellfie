@@ -238,7 +238,15 @@ Templates include `static`, `animation`, `run`, `tui`, `ci`, and `theme-gallery`
 # yaml-language-server: $schema=../schema/shellfie-v1.schema.json
 ```
 
-Use schema version 2 for executable sessions. Run `shellfie schema 1` or `shellfie schema 2` to print either schema, and `shellfie completion zsh` to generate shell completion.
+Use schema version 2 for executable sessions. Run `shellfie schema 1` or `shellfie schema 2` to print either schema.
+
+Load completion for commands, options, and values such as themes and formats from your shell's startup file:
+
+```bash
+source <(shellfie completion zsh)   # ~/.zshrc, after compinit
+eval "$(shellfie completion bash)"  # ~/.bashrc
+shellfie completion fish | source   # ~/.config/fish/config.fish
+```
 
 ## Automation
 

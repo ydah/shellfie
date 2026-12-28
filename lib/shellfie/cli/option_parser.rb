@@ -32,6 +32,10 @@ module Shellfie
           options.freeze
         end
 
+        def switches(command)
+          parser_for(command, Options.new)&.top&.list.to_a.grep(::OptionParser::Switch)
+        end
+
         def help
           ::OptionParser.new do |parser|
             parser.banner = <<~HELP.chomp

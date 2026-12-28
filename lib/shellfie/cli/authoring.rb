@@ -106,22 +106,7 @@ module Shellfie
       end
 
       def run_completion
-        shell = @args.shift || 'bash'
-        commands = CLI::OptionParser::COMMANDS.keys.join(' ')
-        script = case shell
-                 when 'bash' then "complete -W '#{commands}' shellfie shf"
-                 when 'zsh' then "compdef '_arguments \"1:command:(#{commands})\"' shellfie shf"
-                 when 'fish' then commands.split.map { |command| "complete -c shellfie -f -a #{command}" }.join("\n")
-                 when 'powershell', 'pwsh'
-                   <<~POWERSHELL.chomp
-                     Register-ArgumentCompleter -Native -CommandName shellfie,shf -ScriptBlock {
-                       param($wordToComplete)
-                       '#{commands}'.Split(' ') | Where-Object { $_ -like "$wordToComplete*" }
-                     }
-                   POWERSHELL
-                 else raise ValidationError, 'completion shell must be bash, zsh, fish, or powershell'
-                 end
-        puts script
+        puts Completion.script(@args.shift || 'bash')
       end
 
       def run_watch(options)

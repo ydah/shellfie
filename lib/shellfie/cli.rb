@@ -12,6 +12,7 @@ module Shellfie
     require_relative 'cli/authoring'
     require_relative 'cli/options'
     require_relative 'cli/option_parser'
+    require_relative 'cli/completion'
 
     include Generate
     include Info

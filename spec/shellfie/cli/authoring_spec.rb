@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'open3'
 require 'spec_helper'
 require 'tmpdir'
 require 'stringio'
@@ -19,8 +20,66 @@ RSpec.describe Shellfie::CLI do
 
   it 'prints schemas and shell completions' do
     expect { described_class.new(%w[schema 2]).run }.to output(/Shellfie executable session/).to_stdout
-    expect { described_class.new(%w[completion bash]).run }.to output(/complete.*shellfie/).to_stdout
-    expect { described_class.new(%w[completion powershell]).run }.to output(/Register-ArgumentCompleter/).to_stdout
+  end
+
+  describe 'shell completion' do
+    # The words before the cursor, followed by the expected candidates.
+    completions = {
+      %w[shellfie re] => %w[record replay],
+      %w[shellfie generate --co] => %w[--color-scheme],
+      %w[shellfie generate a.yml -s] => %w[-s],
+      ['shellfie', 'generate', 'a.yml', '-s', ''] => %w[1 2 3],
+      %w[shellfie validate --format j] => %w[json junit],
+      %w[shellfie run --format js] => %w[json],
+      ['shellfie', 'completion', ''] => %w[bash zsh fish powershell],
+      %w[shellfie generate conf] => []
+    }
+
+    def completion(shell)
+      capture_stdout { described_class.new(['completion', shell]).run }
+    end
+
+    def run_shell(*command, script)
+      Open3.capture2e(*command, stdin_data: script)
+    rescue Errno::ENOENT
+      skip "#{command.first} is not installed"
+    end
+
+    it 'completes commands, options, and values in bash' do
+      skip 'bash on Windows runs in WSL' if Gem.win_platform?
+
+      calls = completions.keys.map do |words|
+        "COMP_WORDS=(#{words.map { |word| "'#{word}'" }.join(' ')}); COMP_CWORD=#{words.size - 1}; _shellfie; echo \"${COMPREPLY[*]}\""
+      end
+      output, = run_shell('bash', [completion('bash'), *calls].join("\n"))
+      expect(output.lines(chomp: true).map(&:split)).to eq(completions.values)
+    end
+
+    it 'completes commands, options, and values in PowerShell' do
+      calls = completions.keys.map do |words|
+        line = words.join(' ')
+        "'>' + (([Management.Automation.CommandCompletion]::CompleteInput('#{line}', #{line.size}, $null)." \
+          "CompletionMatches | Where-Object ResultType -ne 'ProviderItem' | ForEach-Object CompletionText) -join ' ')"
+      end
+      output, = run_shell('pwsh', '-NoProfile', '-NonInteractive', '-Command', '-', [completion('powershell'), *calls, ''].join("\n"))
+      expect(output.lines(chomp: true).grep(/^>/).map { |line| line.delete_prefix('>').split }).to eq(completions.values)
+    end
+
+    it 'prints valid zsh and fish scripts' do
+      { 'zsh' => /_describe/, 'fish' => /-l scale -s s -x -a '1 2 3'/ }.each do |shell, content|
+        script = completion(shell)
+        expect(script).to match(content)
+        output, status = Open3.capture2e(shell, '-n', stdin_data: script)
+        expect(output).to eq('')
+        expect(status).to be_success
+      rescue Errno::ENOENT
+        next
+      end
+    end
+
+    it 'rejects unknown shells' do
+      expect { Shellfie::CLI::Completion.script('tcsh') }.to raise_error(Shellfie::ValidationError, /bash, zsh, fish/)
+    end
   end
 
   it 'creates every documented template' do
