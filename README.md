@@ -40,6 +40,8 @@ Shellfie compiles YAML into deterministic terminal images, animations, and seman
 - Optional PTY execution with waits, assertions, captures, and redaction
 - Editable recordings and offline cassette replay
 - PNG, WebP, native SVG, HTML, GIF, APNG, MP4, WebM, and PNG sequence output
+- Animated SVG and HTML that need neither ImageMagick nor ffmpeg
+- CJK text and color emoji in raster output, chosen by glyph coverage
 - Plain text, ANSI, JSON, and asciinema v2 semantic transcripts
 - macOS, Ubuntu, Windows, and custom window styles, plus a headless mode
 - ANSI colors and controls, Unicode grapheme handling, and configurable ambiguous width
@@ -71,6 +73,9 @@ gem install shellfie
 - Ruby 3.0+
 - ImageMagick
 - ffmpeg for MP4, WebM, and APNG output
+- Fonts that cover the text you render; Linux needs, for example, Noto Sans CJK for Japanese and Noto Color Emoji for emoji
+
+SVG and HTML output, static or animated, works without ImageMagick and ffmpeg.
 
 Install media dependencies on macOS:
 
@@ -114,8 +119,16 @@ Without `-o`, Shellfie writes `terminal.png` beside the input. `shf` is availabl
 | Kind | Formats |
 | --- | --- |
 | Static | PNG, WebP, native selectable-text SVG, accessible HTML |
-| Animated | GIF, WebP, APNG, MP4, WebM, event-duration PNG sequence with `timeline.json` |
+| Animated | GIF, WebP, APNG, MP4, WebM, SVG, HTML, event-duration PNG sequence with `timeline.json` |
 | Semantic | TXT, ANSI, JSON, asciinema v2 (`asciicast` or `cast`) |
+
+Animated SVG plays in browsers and in GitHub READMEs, is usually much smaller than the same GIF, and shows the last frame to viewers who prefer reduced motion:
+
+```bash
+shellfie generate demo.yml -o demo.svg
+```
+
+Raster output draws flags, keycaps, and joined emoji as their base glyph only.
 
 Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 
@@ -251,7 +264,7 @@ Use `--manifest manifest.json` during generation to record configuration and out
 | --- | --- |
 | `theme` | `macos`, `ubuntu`, `windows`, or `custom` |
 | `window_theme` | Window chrome to use with a custom theme |
-| `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, or `catppuccin_mocha` |
+| `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, `catppuccin_mocha`, `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, or `github_light` |
 | `colors` | Individual color overrides |
 | `window` | Width, height, padding, wrapping, clipping, scrolling, and terminal policies |
 | `font` | Family, fallback families, size, and line height |
@@ -303,6 +316,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `-o, --output PATH` | Output path or `{name}-{theme}-{scale}.{format}` template |
 | `--preset NAME` | Exact `readme`, `ogp`, `widescreen`, `standard`, or `vertical` canvas |
 | `-t, --theme NAME` | Override the theme |
+| `--color-scheme NAME` | Override the color scheme |
 | `-a, --animate` | Render animation |
 | `-s, --scale FACTOR` | Output scale: `1`, `2`, or `3` |
 | `-w, --width PIXELS` | Override width |

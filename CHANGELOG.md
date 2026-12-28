@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
+- Add CJK text and color emoji to raster output by choosing fonts by glyph coverage.
+- Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.
+- Add DEC line drawing, absolute rows, character erase, scrolling, repeat, back-tab, autowrap mode, and full reset to terminal emulation, and keep safe OSC 8 links from sessions.
+
+### Changed
+
+- Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
+- Measure emoji by emoji presentation and supplementary ideographs as two cells; the width table version is now 2.
+- Position raster and SVG text on the terminal cell grid and draw bold and italic text in raster output.
+
+### Fixed
+
+- Fix ImageMagick timeouts for tall or high-scale images and long animations.
+- Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
+- Fix charset, keypad, and private control sequences leaking into output as text.
+- Fix dropped gaps and styled trailing blanks in session screens, indexed underline colors applied as backgrounds, and a crash when wide characters overlap.
+
+### Security
+
+- Stop raster output from embedding the contents of a local file when a line starts with `@` followed by its path.
+- Bound memory used by oversized cursor and editing control parameters.
+
 ## 1.1.0 - 2026-08-29
 
 ### Added

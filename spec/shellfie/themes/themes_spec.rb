@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'json'
 require 'spec_helper'
 
 RSpec.describe Shellfie::Themes do
@@ -87,6 +88,8 @@ RSpec.describe Shellfie::Themes do
     it 'lists registered themes and color schemes' do
       expect(described_class.available_themes).to include('macos', 'ubuntu', 'windows', 'custom')
       expect(described_class.available_color_schemes).to include('dracula')
+      schema = JSON.parse(File.read(File.expand_path('../../../schema/shellfie-v1.schema.json', __dir__)))
+      expect(schema.dig('properties', 'color_scheme', 'enum').compact).to match_array(described_class.available_color_schemes)
     end
 
     it 'builds custom themes from config overrides' do

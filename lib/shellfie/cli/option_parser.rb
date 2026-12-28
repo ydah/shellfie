@@ -132,6 +132,9 @@ module Shellfie
               options.output = path
             end
             opts.on('-t', '--theme NAME', 'Override theme (macos, ubuntu, windows)') { |value| options.theme = value }
+            opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
+              options.color_scheme = value
+            end
             opts.on('-a', '--animate', 'Render animated output') { options.animate = true }
             opts.on('-s', '--scale FACTOR', 'Output scale (1, 2, 3)') { |value| options.scale = parse_scale(value) }
             opts.on('-w', '--width PIXELS', Integer, 'Override width') { |value| options.width = value }

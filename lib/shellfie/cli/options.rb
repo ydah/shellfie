@@ -11,6 +11,7 @@ module Shellfie
       :interval,
       :json,
       :theme,
+      :color_scheme,
       :animate,
       :scale,
       :width,
