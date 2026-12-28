@@ -5,7 +5,7 @@
 ### Added
 
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
-- Add CJK text and color emoji to raster output by choosing fonts by glyph coverage.
+- Add CJK text and color emoji, including flags, keycaps, skin tones, and joined emoji, to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.
 - Add appearance options such as `--color-scheme`, `--scale`, `--width`, `--no-shadow`, and `--no-header` to `run`, `record`, and `replay`, and accept `generate` options in `watch`.
 - Render asciinema v2 and v3 recordings with `replay`, and shorten long pauses with `--idle-time-limit`.

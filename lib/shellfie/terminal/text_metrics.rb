@@ -137,7 +137,7 @@ module Shellfie
       end
 
       def emoji_presentation?(grapheme)
-        grapheme.match?(EMOJI_PRESENTATION) || (grapheme.include?("\ufe0f") && !grapheme.include?("\u20e3"))
+        grapheme.match?(EMOJI_PRESENTATION) || grapheme.match?(/\ufe0f|\u20e3|[\u{1f1e6}-\u{1f1ff}]{2}/)
       end
 
       def combining?(codepoint)

@@ -123,5 +123,17 @@ jobs:
         run: docker build -t shellfie-ci .
       - name: Diagnose container
         run: docker run --rm shellfie-ci doctor
+      - name: Render Japanese and emoji in container
+        run: |
+          docker run --rm -i --entrypoint ruby shellfie-ci - <<'RUBY'
+          require 'shellfie'
+          image = lambda do |text|
+            config = Shellfie::Config.new(headless: true, lines: [Shellfie::Line.new(output: text)])
+            Shellfie.render(config, output: '/tmp/out.png', shadow: false) && MiniMagick::Image.open('/tmp/out.png')
+          end
+          abort 'Japanese glyphs are missing' unless %w[日 本 語].map { |text| image.call(text).signature }.uniq.size == 3
+          red = image.call('🇯🇵').get_pixels.flatten(1).any? { |r, g, b| r > 150 && g < 80 && b < 90 }
+          abort 'The flag of Japan has no red disc' unless red
+          RUBY
       - name: Render through container
         run: docker run --rm -v "$PWD:/work" shellfie-ci generate /work/examples/simple.yml -o /work/tmp/container.png --force --quiet

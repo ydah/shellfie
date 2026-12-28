@@ -128,7 +128,7 @@ Animated SVG plays in browsers and in GitHub READMEs, is usually much smaller th
 shellfie generate demo.yml -o demo.svg
 ```
 
-Raster output draws flags, keycaps, and joined emoji as their base glyph only.
+With Apple Color Emoji, raster output draws couples and families as their first person; Noto Color Emoji covers every sequence.
 
 Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 

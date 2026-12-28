@@ -40,17 +40,87 @@ module Shellfie
         @tables.key?('sbix') || @tables.key?('CBDT')
       end
 
-      # ponytail: draws the base glyph only; flags, keycaps, and joined emoji need the font's ligature tables.
       def bitmap_path(grapheme, size)
         return unless color?
 
-        glyph = glyph_id(grapheme.ord)
         @mutex.synchronize do
-          @bitmaps.fetch([glyph, size]) { |key| @bitmaps[key] = write_bitmap(glyph, size) }&.path
+          glyph = emoji_glyph(grapheme)
+          glyph && @bitmaps.fetch([glyph, size]) { |key| @bitmaps[key] = write_bitmap(glyph, size) }&.path
         end
       end
 
       private
+
+      # Flags and keycaps mean nothing without their composed glyph. Other sequences fall back to their first emoji,
+      # such as the couples and families that Apple Color Emoji assembles from separate halves.
+      def emoji_glyph(grapheme)
+        codepoints = grapheme.codepoints - [0xfe0f]
+        composed = @tables.key?('GSUB') ? ligatures[codepoints.map { |codepoint| glyph_id(codepoint) }] : named_glyph(codepoints)
+        composed || (glyph_id(codepoints.first) unless grapheme.match?(/[\u{1f1e6}-\u{1f1ff}\u20e3]/))
+      end
+
+      # Apple Color Emoji names composed glyphs by code points, skin tones, gender, and direction: u1F3C3.3.W.u27A1.
+      def named_glyph(codepoints)
+        modifiers = codepoints.grep(0x1f3fb..0x1f3ff)
+        tones = modifiers.map { |tone| tone - 0x1f3fa }.join
+        suffix = codepoints.filter_map { |codepoint| { 0x2640 => '.W', 0x2642 => '.M', 0x27a1 => '.u27A1' }[codepoint] }.join
+        name = (codepoints - modifiers - [0x200d, 0x2640, 0x2642, 0x27a1]).map { |codepoint| format('u%04X', codepoint) }.join('_')
+        ["#{name}.#{tones.empty? ? 0 : tones}#{suffix}", "#{name}#{suffix}"].filter_map { |candidate| glyph_names[candidate] }.first
+      end
+
+      def glyph_names
+        @glyph_names ||= begin
+          post = @tables.key?('post') ? read('post', 0, @tables['post'].last) : ''.b
+          post.start_with?("\x00\x02\x00\x00".b) ? read_glyph_names(post) : {}
+        end
+      end
+
+      def read_glyph_names(post)
+        count = post[32, 2].unpack1('n')
+        names = []
+        position = 34 + (count * 2)
+        while (length = post.getbyte(position))
+          names << post[position + 1, length]
+          position += length + 1
+        end
+        post[34, count * 2].unpack('n*').each_with_index.filter_map { |index, glyph| [names[index - 258], glyph] if index >= 258 }.to_h
+      end
+
+      # Maps the glyph sequence of every ligature substitution to its composed glyph.
+      def ligatures
+        @ligatures ||= begin
+          table = read('GSUB', 0, @tables['GSUB'].last)
+          list = table[8, 2].unpack1('n')
+          offsets(table, list).each_with_object({}) do |lookup, result|
+            next unless table[lookup, 2].unpack1('n') == 4
+
+            offsets(table, lookup, 4).each { |subtable| result.replace(read_ligatures(table, subtable).merge(result)) }
+          end
+        end
+      end
+
+      def read_ligatures(table, subtable)
+        firsts = read_coverage(table, subtable + table[subtable + 2, 2].unpack1('n'))
+        sets = offsets(table, subtable, 4)
+        firsts.zip(sets).each_with_object({}) do |(first, set), result|
+          offsets(table, set).each do |ligature|
+            glyph, size = table[ligature, 4].unpack('nn')
+            result[[first, *table[ligature + 4, (size - 1) * 2].unpack('n*')]] ||= glyph
+          end
+        end
+      end
+
+      def read_coverage(table, position)
+        format, count = table[position, 4].unpack('nn')
+        return table[position + 4, count * 2].unpack('n*') if format == 1
+
+        table[position + 4, count * 6].unpack('n*').each_slice(3).flat_map { |first, last, _index| (first..last).to_a }
+      end
+
+      def offsets(table, base, skip = 0)
+        count = table[base + skip, 2].unpack1('n')
+        table[base + skip + 2, count * 2].unpack('n*').map { |offset| base + offset }
+      end
 
       def bytes(offset, length)
         File.binread(path, length, offset) || ''.b
@@ -137,7 +207,10 @@ module Shellfie
         first, last = read('sbix', strike + 4 + (glyph * 4), 8).unpack('NN')
         return if last - first <= 8
 
-        read('sbix', strike + first + 8, last - first - 8)
+        type = read('sbix', strike + first + 4, 4)
+        data = read('sbix', strike + first + 8, last - first - 8)
+        # ponytail: follows references to mirrored glyphs without mirroring them.
+        %w[dupe flip].include?(type) ? sbix_png(data.unpack1('n'), size) : data
       end
 
       def cbdt_png(glyph)
