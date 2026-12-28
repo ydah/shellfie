@@ -2,7 +2,10 @@
 
 require 'json'
 require_relative '../animation/frame_builder'
+require_relative '../animation/timeline'
 require_relative '../terminal/ansi_parser'
+require_relative '../terminal/asciicast'
+require_relative '../terminal/text_metrics'
 require_relative '../output_writer'
 
 module Shellfie
@@ -20,7 +23,7 @@ module Shellfie
                   when 'asciicast', 'cast' then asciicast
                   else text
                   end
-          File.write(temporary_path, value)
+          File.binwrite(temporary_path, value)
         end
       end
 
@@ -42,33 +45,67 @@ module Shellfie
       end
 
       def ansi_text
-        final_lines.flat_map do |line|
+        ansi_lines(final_lines).join("\n") + "\n"
+      end
+
+      def ansi_lines(lines)
+        lines.flat_map do |line|
           command = "#{line.prompt}#{line.command}" if line.prompt || line.command
           [command, line.output].compact
-        end.join("\n") + "\n"
+        end
       end
 
       def asciicast
-        width = [config.window[:width].to_i / 8, 1].max
-        header = { version: 2, width: width, height: [final_lines.size, 1].max, env: { 'TERM' => 'xterm-256color' } }
-        elapsed = 0.0
-        events = asciicast_source.map do |event|
-          value = [elapsed.round(6), 'o', event[:text]]
-          elapsed += event[:delay].to_f / 1_000
-          value
+        speed = config.animation[:playback_speed]
+        events = asciicast_events.map { |event| event.merge(delay: event[:delay] / 1_000.0 / speed) }
+        Terminal::Asciicast.dump(columns: columns, rows: rows, title: config.title, events: events)
+      end
+
+      def columns
+        content_width = config.window[:width] - (config.window[:padding] * 2)
+        [(content_width / (Themes::Registry.resolve(config).font[:size] * 0.6)).floor, 1].max
+      end
+
+      def rows
+        config.window[:visible_lines] || text.lines.size
+      end
+
+      # Breaks lines before each new line instead of after it, so the last one does not scroll the screen.
+      def asciicast_events
+        events = ansi_lines(config.lines).map { |line| { text: line, delay: 0, new_line: true } }
+        unless config.frames.empty?
+          events += Animation::Timeline.new(config).each.flat_map { |event| timeline_events(event.kind, event.frame) }
+          events << { text: '', delay: config.animation[:final_delay] }
         end
-        ([JSON.generate(header)] + events.map { |event| JSON.generate(event) }).join("\n") + "\n"
+        first = events.index { |event| event[:new_line] || !event[:text].empty? }
+        events.each_with_index.map do |event, index|
+          line_break = "\n" if event[:new_line] && index > first
+          { text: "#{line_break}#{event[:text]}".gsub(/\r?\n/, "\r\n"), delay: event[:delay] }
+        end
       end
 
-      def asciicast_source
-        return [{ text: ansi_text, delay: 0 }] if config.frames.empty?
-
-        config.frames.map { |frame| { text: frame_to_ansi(frame), delay: frame.delay } }
+      def timeline_events(kind, frame)
+        case kind
+        when :screen then [{ text: "\e[0m\e[H\e[2J#{frame.screen.join("\n")}", delay: frame.delay }]
+        when :command then typing_events(frame)
+        when :output then output_events(frame)
+        else [{ text: '', delay: frame.delay }]
+        end
       end
 
-      def frame_to_ansi(frame)
-        command = "#{frame.prompt}#{frame.command}" if frame.prompt || frame.command
-        "#{[command, frame.output].compact.join("\r\n")}\r\n"
+      def typing_events(frame)
+        speed = config.animation[:typing_speed]
+        pause = frame.output.nil? && frame.delay.positive? ? frame.delay : config.animation[:command_delay]
+        [{ text: frame.prompt.to_s, delay: speed, new_line: true }] +
+          Terminal::TextMetrics.graphemes(frame.type).map { |text| { text: text, delay: speed } } +
+          [{ text: '', delay: pause }]
+      end
+
+      def output_events(frame)
+        lines = frame.output.to_s.split("\n", -1).map do |line|
+          { text: line, delay: config.animation[:output_delay], new_line: true }
+        end
+        lines + [{ text: '', delay: frame.delay }]
       end
 
       def document
@@ -90,7 +127,9 @@ module Shellfie
       end
 
       def plain_text(value)
-        Terminal::ANSIParser.new(state_mode: :line).parse(value.to_s).map(&:text).join
+        value.to_s.split("\n", -1).map do |line|
+          Terminal::ANSIParser.new(state_mode: :line).parse(line).map(&:text).join
+        end.join("\n")
       end
     end
   end

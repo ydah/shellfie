@@ -24,6 +24,8 @@
 - Fix charset, keypad, and private control sequences leaking into output as text.
 - Stop `doctor` from failing when ImageMagick lacks SVG support, which rendering never uses.
 - Stop `format` from silently deleting YAML comments; `--force` drops them.
+- Fix a crash when writing asciicasts from `frames`, type their commands with the configured timing, and break lines so that players start them in the first column. Sessions now export their recorded timeline.
+- Keep line breaks of multi-line `output` in TXT and JSON output.
 - Give generated files and PNG sequence directories normal permissions instead of owner-only ones.
 - Keep `selected` lines highlighted in animations.
 - Fix commands echoed twice in sessions when the shell starts slowly.

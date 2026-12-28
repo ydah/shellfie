@@ -2,6 +2,7 @@
 
 require_relative '../config'
 require_relative '../parser'
+require_relative '../terminal/asciicast'
 require_relative '../terminal/screen'
 
 module Shellfie
@@ -75,6 +76,12 @@ module Shellfie
           captures: captures,
           exit_status: exit_status
         }
+      end
+
+      def asciicast(playback_speed: nil)
+        output = events.select { |event| event.fetch(:visible, true) }
+                       .map { |event| event.merge(delay: event[:delay] / (playback_speed || 1.0)) }
+        Terminal::Asciicast.dump(columns: screen.columns, rows: screen.rows, title: @title, events: output)
       end
 
       private

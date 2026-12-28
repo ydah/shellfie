@@ -82,6 +82,8 @@ module Shellfie
         ensure_output_writable(path, options)
         animate = output.fetch(:animate, options.animate || CLI::Generate::ANIMATED_FORMATS.include?(format))
         capture = output[:capture]
+        return write_session_cast(session, path, format, options) if %w[asciicast cast].include?(format) && !capture
+
         captured_lines = capture && (session.captures[capture] || session.captures[capture.to_sym])
         raise ConfigError, "Unknown capture: #{capture}" if capture && !captured_lines
 
@@ -91,6 +93,14 @@ module Shellfie
         configured = output.slice(:scale, :shadow, :transparent)
         output_options = CLI::Options.new(**configured, **options.to_h.compact).freeze
         write_rendered_output(config, path, animate: animate, format: format, options: output_options)
+      end
+
+      def write_session_cast(session, path, format, options)
+        $stdout.binmode if path == '-'
+        OutputWriter.write(path, extension: format, io: path == '-' ? $stdout : nil) do |temporary_path|
+          File.binwrite(temporary_path, session.asciicast(playback_speed: options.playback_speed))
+        end
+        warn "Generated: #{path}" unless path == '-' || options.quiet
       end
 
       def resolve_session_outputs(configured_outputs, base_dir:, options:, allow_empty: false)

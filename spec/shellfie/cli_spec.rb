@@ -484,6 +484,20 @@ RSpec.describe Shellfie::CLI do
       expect(styled[/viewBox="0 0 (\d+)/, 1].to_i).to be > plain
     end
 
+    it 'exports the recorded timeline of a session as an asciicast without hidden output' do
+      session = Shellfie::Session::Recording.new(columns: 40, rows: 4, title: 'Replayed')
+      session.record("first\r\n", delay: 0.5, visible: true)
+      session.record('secret', delay: 9, visible: false)
+      session.record('second', delay: 0.5, visible: true, status: 0)
+      Shellfie::Session::Cassette.write('session.json', session)
+
+      described_class.new(['replay', 'session.json', '-o', 'out.cast', '--playback-speed', '2', '--quiet']).run
+
+      header, *events = File.readlines('out.cast').map { |line| JSON.parse(line) }
+      expect(header).to include('width' => 40, 'height' => 4, 'title' => 'Replayed')
+      expect(events).to eq([[0.0, 'o', "first\r\n"], [0.25, 'o', 'second'], [0.5, 'o', '']])
+    end
+
     it 'rejects an unknown appearance before executing a session' do
       allow(Gem).to receive(:win_platform?).and_return(false)
       File.write('session.yml', "version: 2\nsteps:\n  - run: touch executed\n")
