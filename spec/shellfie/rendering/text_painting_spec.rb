@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'tmpdir'
+require 'shellfie/renderer'
 
 RSpec.describe Shellfie::Rendering::TextPainting do
   def signature(output)
