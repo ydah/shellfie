@@ -58,7 +58,8 @@ module Shellfie
                 shellfie generate config.yml -o terminal.png
                 shellfie generate config.yml -o demo.gif --animate
                 shellfie generate config.yml -o retina.png --scale 2
-                ls -l --color=always | shellfie generate - --text -o listing.png
+                shellfie run -o listing.png -- ls -l
+                shellfie generate build.log --text -o build.png
                 shellfie init > my-config.yml
                 shellfie themes
 
@@ -183,6 +184,7 @@ module Shellfie
         def session_parser(options, record:)
           ::OptionParser.new do |opts|
             opts.banner = "Usage: shellfie #{record ? 'record' : 'run'} SESSION.yml [options]"
+            opts.banner += "\n       shellfie run -o PATH [options] -- COMMAND [ARGUMENTS]" unless record
             session_output_options(opts, options)
             opts.on('--cassette PATH', 'Write an offline replay cassette') { |path| options.cassette = path }
             opts.on('--yaml PATH', 'Write an editable compose recording') { |path| options.yaml = path } if record

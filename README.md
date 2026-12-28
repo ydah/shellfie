@@ -117,11 +117,14 @@ Without `-o`, Shellfie writes `terminal.png` beside the input. `shf` is availabl
 Or skip the configuration and render the output of any command:
 
 ```bash
-ls -l --color=always | shellfie generate - --text --command "ls -l" --title files -o files.png
+shellfie run -o log.png -- git log --oneline -5
+shellfie run -o files.gif --title files -- 'ls -l | head'
 shellfie generate build.log --text -o build.png
 ```
 
-The window fits the text; lines longer than 160 columns wrap. Most programs drop colors when their output is piped, so ask for them with options such as `--color=always`.
+The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal 100 columns wide, so that it prints colors, and gives it no input. A single argument runs in a shell.
+
+`generate - --text` reads output from a pipe. Most programs drop colors there, so ask for them with options such as `--color=always`.
 
 ### Output Formats
 

@@ -80,7 +80,7 @@ module Shellfie
       def read_input(input_file, options)
         return Parser.parse(input_file) unless options.text
 
-        TextInput.parse(input_file, command: options.command, theme: options.theme)
+        TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate)
       end
 
       def render_format_for(options, animate, default_output:)

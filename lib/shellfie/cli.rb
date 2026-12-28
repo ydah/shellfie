@@ -8,6 +8,7 @@ module Shellfie
   class CLI
     require_relative 'cli/generate'
     require_relative 'cli/text_input'
+    require_relative 'cli/program'
     require_relative 'cli/info'
     require_relative 'cli/run'
     require_relative 'cli/authoring'
@@ -28,6 +29,8 @@ module Shellfie
       return puts(OptionParser.help) if @args.empty?
 
       command = @args.shift
+      separator = @args.index('--') if command == 'run'
+      @program = @args.slice!(separator..).drop(1) if separator
       options = OptionParser.parse(command, @args)
       validation_path = @args.first if command == 'validate'
       dispatch(command, options)
@@ -50,7 +53,7 @@ module Shellfie
       when 'init'
         run_init
       when 'run'
-        run_session(options)
+        @program ? run_program(options) : run_session(options)
       when 'record'
         record_session(options)
       when 'replay'

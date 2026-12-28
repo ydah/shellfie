@@ -157,4 +157,54 @@ RSpec.describe Shellfie::CLI do
     expect(shellfie(*%w[generate rec/b.yml -o b.txt --quiet]).first).to eq(0)
     expect(File.read('b.txt')).to include('second')
   end
+
+  describe 'run -- COMMAND' do
+    before { skip 'PTY is unavailable' unless defined?(PTY) }
+
+    it 'renders the output of a program that sees a terminal' do
+      script = 'test -t 1 && printf "\033[31mred\033[0m\n"; test -t 0 || echo "$TERM $1"'
+      expect(shellfie('run', '-o', 'out.svg', '--title', 'My title', '--quiet', '--', 'sh', '-c', script, 'sh', 'a b')).to eq([0, '', ''])
+      expect(File.read('out.svg')).to include('My title', '>red<', 'xterm-256color a b')
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo', 'a b', '', "it's", '--quiet'))
+        .to eq([0, "$ echo 'a b' '' it\\'s --quiet\na b  it's --quiet\n", ''])
+    end
+
+    it 'runs a single argument in a shell and reports its failure' do
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo $((1 + 1)); exit 3'))
+        .to eq([0, "$ echo $((1 + 1)); exit 3\n2\n", "Command exited with status 3\n"])
+    end
+
+    it 'types the command in animations' do
+      expect(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--', 'echo', 'hi').then { |_, out, _| JSON.parse(out)['events'] })
+        .to match([include('type' => 'echo hi'), include('output' => 'hi')])
+    end
+
+    it 'does not wait for background processes' do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'sleep 20 & echo hi').first).to eq(0)
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+    end
+
+    it 'stops programs that print too much' do
+      stub_const('Shellfie::Parser::MAX_INCLUDE_BYTES', 1_000)
+      expect(shellfie('run', '-o', 'out.svg', '--', 'yes')).to eq([6, '', "Error: Command printed more than 1000 bytes\n"])
+      expect(File).not_to exist('out.svg')
+    end
+
+    {
+      %w[-o new.svg --] => [1, 'A command is required after --'],
+      %w[-- touch ran] => [1, 'Output is required'],
+      %w[a.yml -o new.svg -- touch ran] => [1, 'Unexpected argument before --: a.yml'],
+      %w[-o new.svg --cassette c.json -- touch ran] => [1, '--cassette requires a session file'],
+      %w[-o new.svg --theme nope -- touch ran] => [2, "Invalid theme 'nope'"],
+      %w[-o old.svg -- touch ran] => [5, 'already exists'],
+      %w[-o new.svg -- no-such-program] => [6, 'Command not found: no-such-program']
+    }.each do |args, (status, message)|
+      it "rejects #{args.join(' ')} without running anything" do
+        File.write('old.svg', 'keep')
+        expect(shellfie('run', *args)).to match([status, '', include(message)])
+        expect(Dir.children('.')).to eq(['old.svg'])
+      end
+    end
+  end
 end

@@ -15,6 +15,24 @@ module Shellfie
         capture_live_session(options, recording: false)
       end
 
+      def run_program(options)
+        raise ConfigError, 'A command is required after --' if @program.empty?
+        raise ConfigError, "Unexpected argument before --: #{@args.first}" unless @args.empty?
+        raise ConfigError, '--cassette requires a session file' if options.cassette
+
+        resolved = resolve_session_outputs([], base_dir: Dir.pwd, options: options)
+        preflight_session_artifacts(resolved, nil, nil, options: options)
+        preflight_render_dependencies(resolved.map { |_path, format, _output| format })
+        raise DependencyError, 'Live sessions are not supported on native Windows' if Gem.win_platform?
+
+        path, format, output = resolved.first
+        apply_overrides(Config.new, options)
+        text, status = Program.run(@program)
+        warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
+        config = TextInput.config(text, command: Program.command_line(@program), theme: options.theme, animate: output[:animate])
+        write_rendered_output(apply_overrides(config, options), path, animate: output[:animate], format: format, options: options)
+      end
+
       def record_session(options)
         capture_live_session(options, recording: true)
       end
