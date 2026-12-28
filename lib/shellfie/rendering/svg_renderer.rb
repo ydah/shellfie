@@ -16,14 +16,59 @@ module Shellfie
       end
 
       def to_svg(geometry, transparent: false)
-        document(geometry, transparent: transparent)
+        document(geometry, content(geometry), transparent: transparent)
+      end
+
+      # Stacks every frame in one strip and steps it past the content clip, so a single CSS animation plays everything.
+      def animated_svg(frames, loop_count: nil, transparent: false)
+        geometry = frames.last[:geometry]
+        pitch = content_height(geometry) + (geometry[:scaled_line_height] * 2)
+        lines = {}
+        strip = frames.each_with_index.map { |frame, index| frame_svg(frame[:geometry], index * pitch, lines) }
+        definitions = lines.map { |markup, id| %(<g id="#{id}">#{markup}</g>) }
+        body = <<~SVG.chomp
+          <defs>
+          #{definitions.join("\n")}
+          </defs>
+          <style>#{animation_css(frames, pitch, loop_count)}</style>
+          <g clip-path="url(#content-clip)"><g class="frames">
+          #{strip.join("\n")}
+          </g></g>
+        SVG
+        document(geometry, body, transparent: transparent)
       end
 
       private
 
       attr_reader :config, :theme
 
-      def document(geometry, transparent:)
+      def frame_svg(geometry, offset, lines)
+        top = content_y(geometry) + offset - (geometry[:scroll_offset] * geometry[:scaled_line_height]).round
+        geometry[:lines].each_with_index.filter_map do |line, index|
+          markup = line_svg(line, geometry, 0)
+          next if markup.empty?
+
+          id = lines[markup] ||= "l#{lines.size}"
+          %(<use href="##{id}" y="#{top + (index * geometry[:scaled_line_height])}"/>)
+        end.join
+      end
+
+      def animation_css(frames, pitch, loop_count)
+        total = [frames.sum { |frame| frame[:delay] }, 1].max.to_f
+        elapsed = 0.0
+        steps = frames.each_with_index.map do |frame, index|
+          percent = (elapsed / total * 100).round(4)
+          elapsed += frame[:delay]
+          "#{percent}% { transform: translateY(#{-index * pitch}px); }"
+        end
+        last = "translateY(#{-(frames.size - 1) * pitch}px)"
+        "@keyframes shellfie-frames { #{steps.join(' ')} 100% { transform: #{last}; } } " \
+          ".frames { transform: #{last}; animation: shellfie-frames #{(total / 1_000).round(3)}s step-end " \
+          "#{loop_count || 'infinite'} both; } " \
+          '@media (prefers-reduced-motion: reduce) { .frames { animation: none; } }'
+      end
+
+      def document(geometry, body, transparent:)
         <<~SVG
           <?xml version="1.0" encoding="UTF-8"?>
           <svg xmlns="http://www.w3.org/2000/svg" width="#{geometry[:canvas_width]}" height="#{geometry[:canvas_height]}" viewBox="0 0 #{geometry[:canvas_width]} #{geometry[:canvas_height]}" role="img" aria-labelledby="shellfie-title shellfie-description">
@@ -33,7 +78,7 @@ module Shellfie
             #{canvas(geometry, transparent)}
             #{window(geometry)}
             #{title_bar(geometry) unless config.headless}
-            #{content(geometry)}
+            #{body}
           </svg>
         SVG
       end
@@ -156,14 +201,11 @@ module Shellfie
         selected = if line[:selected]
                      %(<rect x="#{content_x(geometry)}" y="#{top}" width="#{content_width(geometry)}" height="#{geometry[:scaled_line_height]}" fill="#{escape(theme.colors[:selection])}"/>)
                    end
-        x = content_x(geometry)
+        cells = 0
         segments = line[:segments].map do |segment|
-          width = Terminal::TextMetrics.pixel_width(
-            segment.text, geometry[:scaled_font_size], ambiguous_width: geometry[:ambiguous_width]
-          )
-          svg = segment_svg(segment, x, top, width, geometry)
-          x += width
-          svg
+          x = cell_x(cells, geometry)
+          cells += Terminal::TextMetrics.cell_width(segment.text, ambiguous_width: geometry[:ambiguous_width])
+          segment_svg(segment, x, top, (cell_x(cells, geometry) - x).round(2), geometry)
         end
         [selected, *segments].compact.join("\n")
       end
@@ -194,8 +236,34 @@ module Shellfie
         attributes = [font_attributes(geometry[:font_config], geometry[:scaled_font_size], segment)]
         attributes << %(fill="#{escape(foreground)}")
         attributes.concat(segment_text_attributes(segment))
-        text = %(<text x="#{x}" y="#{top + geometry[:scaled_font_size]}" xml:space="preserve" #{attributes.join(' ')}>#{escape(segment.text)}</text>)
+        runs = text_runs(segment.text, x, geometry)
+        position, body = if runs.size == 1
+                           ["#{runs.first.first} ", runs.first.last]
+                         else
+                           ['', runs.map { |placement, run| "<tspan #{placement}>#{run}</tspan>" }.join]
+                         end
+        text = %(<text #{position}y="#{top + geometry[:scaled_font_size]}" xml:space="preserve" #{attributes.join(' ')}>#{body}</text>)
         segment.link ? %(<a href="#{escape(segment.link)}">#{text}</a>) : text
+      end
+
+      # Pins runs to the cell grid so columns stay aligned whichever monospace font the viewer has.
+      def text_runs(text, x, geometry)
+        cells = 0
+        Terminal::TextMetrics.graphemes(text).chunk_while { |left, right| narrow?(left, geometry) && narrow?(right, geometry) }.map do |run|
+          left = (x + (cells * geometry[:scaled_font_size] * 0.6)).round(2)
+          width = run.sum { |grapheme| Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width]) }
+          cells += width
+          fit = %( textLength="#{(width * geometry[:scaled_font_size] * 0.6).round(2)}") if run.size > 1
+          [%(x="#{left}"#{fit}), escape(run.join)]
+        end
+      end
+
+      def narrow?(grapheme, geometry)
+        Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width]) < 2
+      end
+
+      def cell_x(cells, geometry)
+        (content_x(geometry) + (cells * geometry[:scaled_font_size] * 0.6)).round(2)
       end
 
       def segment_text_attributes(segment)
@@ -223,7 +291,7 @@ module Shellfie
       end
 
       def font_attributes(font, size, segment = nil)
-        family = [font[:family], font[:fallback_family], font[:emoji_family]].compact.join(', ')
+        family = [font[:family], font[:fallback_family], font[:emoji_family], 'monospace'].compact.join(', ')
         attrs = [%(font-family="#{escape(family)}"), %(font-size="#{size}")]
         attrs << %(font-weight="700") if segment&.bold
         attrs << %(font-style="italic") if segment&.italic

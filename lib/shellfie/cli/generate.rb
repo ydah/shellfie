@@ -10,6 +10,7 @@ module Shellfie
   class CLI
     module Generate
       ANIMATED_FORMATS = %w[gif webp apng mp4 webm png-sequence].freeze
+      VECTOR_FORMATS = %w[svg html].freeze
       STATIC_FORMATS = %w[png svg svg-raster webp html].freeze
       SEMANTIC_FORMATS = %w[txt ansi json asciicast cast].freeze
       SUPPORTED_FORMATS = (STATIC_FORMATS + ANIMATED_FORMATS + SEMANTIC_FORMATS).uniq.freeze
@@ -275,7 +276,7 @@ module Shellfie
 
         if SEMANTIC_FORMATS.include?(format)
           return
-        elsif animate && ANIMATED_FORMATS.include?(format)
+        elsif animate && (ANIMATED_FORMATS + VECTOR_FORMATS).include?(format)
           return
         elsif !animate && STATIC_FORMATS.include?(format)
           return
@@ -300,7 +301,7 @@ module Shellfie
       end
 
       def preflight_render_dependencies(formats)
-        DependencyChecker.ensure_imagemagick if (formats - %w[svg html txt json]).any?
+        DependencyChecker.ensure_imagemagick if (formats - VECTOR_FORMATS - SEMANTIC_FORMATS).any?
         DependencyChecker.ensure_ffmpeg if (formats & %w[apng mp4 webm]).any?
       end
 

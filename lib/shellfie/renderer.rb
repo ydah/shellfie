@@ -47,9 +47,13 @@ module Shellfie
     end
 
     def estimate(scale: 1, shadow: true)
-      geometry = build_geometry(build_lines, scale: scale, shadow: shadow)
-      geometry.slice(:canvas_width, :canvas_height, :scaled_width, :scaled_height, :logical_width, :logical_height,
-                     :scale)
+      layout(scale: scale, shadow: shadow).slice(
+        :canvas_width, :canvas_height, :scaled_width, :scaled_height, :logical_width, :logical_height, :scale
+      )
+    end
+
+    def layout(scale: 1, shadow: true)
+      build_geometry(build_lines, scale: scale, shadow: shadow)
     end
 
     def font_details

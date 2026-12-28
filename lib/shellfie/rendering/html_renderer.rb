@@ -12,7 +12,18 @@ module Shellfie
       end
 
       def render(geometry, output_path, transparent: false)
-        svg = @svg_renderer.to_svg(geometry, transparent: transparent).sub(/\A<\?xml[^>]+>\s*/, '')
+        write(@svg_renderer.to_svg(geometry, transparent: transparent), geometry, output_path)
+      end
+
+      def render_animation(frames, output_path, loop_count: nil, transparent: false)
+        svg = @svg_renderer.animated_svg(frames, loop_count: loop_count, transparent: transparent)
+        write(svg, frames.last[:geometry], output_path)
+      end
+
+    private
+
+      def write(svg, geometry, output_path)
+        svg = svg.sub(/\A<\?xml[^>]+>\s*/, '')
         transcript = geometry[:lines].map { |line| line[:segments].map(&:text).join }.join("\n")
         File.write(output_path, <<~HTML)
         <!doctype html>
@@ -45,8 +56,6 @@ module Shellfie
         </html>
       HTML
       end
-
-    private
 
       def escape(value)
         CGI.escapeHTML(value.to_s)

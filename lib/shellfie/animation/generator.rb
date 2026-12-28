@@ -14,11 +14,14 @@ require_relative '../rendering/image_magick_command_builder'
 require_relative '../output_writer'
 require_relative '../rendering/chrome_cache'
 require_relative '../renderer'
+require_relative '../rendering/html_renderer'
+require_relative '../rendering/svg_renderer'
 
 module Shellfie
   module Animation
     class Generator
       FRAME_SLOTS = SizedQueue.new(Etc.nprocessors)
+      VECTOR_FORMATS = %w[svg html].freeze
       private_constant :FRAME_SLOTS
 
       attr_reader :config, :theme
@@ -31,6 +34,11 @@ module Shellfie
       end
 
       def generate(output_path, scale: 1, shadow: true, transparent: false, format: nil, io: nil)
+        extension = Rendering::FormatResolver.resolve(output_path, explicit: format, default: 'gif')
+        if VECTOR_FORMATS.include?(extension)
+          return write_vector(output_path, extension, scale: scale, shadow: shadow, transparent: transparent, io: io)
+        end
+
         ensure_dependencies
 
         images = []
@@ -40,7 +48,7 @@ module Shellfie
           DependencyChecker.configure_mini_magick(timeout: 30 + frames.size)
           images = render_frames(frames, scale: scale, shadow: shadow, transparent: transparent,
                                          chrome_cache: chrome_cache)
-          write_animation(images, output_path, format: format, io: io)
+          write_animation(images, output_path, extension, io: io)
         ensure
           cleanup_temp_files(images)
           chrome_cache.cleanup
@@ -72,8 +80,25 @@ module Shellfie
         frames
       end
 
-      def write_animation(images, output_path, format:, io:)
-        extension = Rendering::FormatResolver.resolve(output_path, explicit: format, default: 'gif')
+      def write_vector(output_path, extension, scale:, shadow:, transparent:, io:)
+        frames = playback_frames(coalesce_frames(animation_frames))
+        validate_frame_limit(frames)
+        visible_lines = fixed_visible_lines(frames)
+        frames = frames.map do |frame|
+          { geometry: renderer_for(frame, visible_lines).layout(scale: scale, shadow: shadow),
+            delay: frame[:delay] / config.animation[:playback_speed] }
+        end
+        options = { loop_count: animation_loop_count.nonzero?, transparent: transparent }
+        OutputWriter.write(output_path, extension: extension, io: io) do |temporary_path|
+          if extension == 'svg'
+            File.write(temporary_path, Rendering::SVGRenderer.new(config: config, theme: theme).animated_svg(frames, **options))
+          else
+            Rendering::HTMLRenderer.new(config: config, theme: theme).render_animation(frames, temporary_path, **options)
+          end
+        end
+      end
+
+      def write_animation(images, output_path, extension, io:)
         return write_png_sequence(images, output_path) if extension == 'png-sequence'
 
         OutputWriter.write(output_path, extension: extension, io: io) do |temporary_path|
@@ -87,11 +112,7 @@ module Shellfie
         visible_lines = fixed_visible_lines(frames)
 
         images = map_in_threads(frames.each_with_index) do |frame, idx|
-          frame_config = frame_config_for(
-            frame[:lines],
-            window_overrides: { visible_lines: visible_lines }.merge(frame[:window] || {})
-          )
-          renderer = Renderer.new(frame_config, chrome_cache: chrome_cache)
+          renderer = renderer_for(frame, visible_lines, chrome_cache: chrome_cache)
           output_path = File.join(temp_dir, "frame_#{format('%04d', idx)}.png")
           renderer.render(output_path, scale: scale, shadow: shadow, transparent: transparent)
           { path: output_path, delay: frame[:delay] }
@@ -130,6 +151,11 @@ module Shellfie
         ensure
           FRAME_SLOTS.pop
         end
+      end
+
+      def renderer_for(frame, visible_lines, chrome_cache: nil)
+        overrides = { visible_lines: visible_lines }.merge(frame[:window] || {})
+        Renderer.new(frame_config_for(frame[:lines], window_overrides: overrides), chrome_cache: chrome_cache)
       end
 
       def frame_config_for(lines, window_overrides: {})
@@ -333,10 +359,7 @@ module Shellfie
       def maximum_frame_pixels(frames, scale:, shadow:)
         visible_lines = fixed_visible_lines(frames)
         frames.map do |frame|
-          frame_config = frame_config_for(
-            frame[:lines], window_overrides: { visible_lines: visible_lines }.merge(frame[:window] || {})
-          )
-          geometry = Renderer.new(frame_config).estimate(scale: scale, shadow: shadow)
+          geometry = renderer_for(frame, visible_lines).estimate(scale: scale, shadow: shadow)
           geometry[:canvas_width] * geometry[:canvas_height]
         end.max || 0
       end

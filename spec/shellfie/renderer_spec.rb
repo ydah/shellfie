@@ -4,6 +4,18 @@ require 'spec_helper'
 require 'tmpdir'
 
 RSpec.describe Shellfie::Renderer do
+  it 'pins wide SVG graphemes to the terminal cell grid' do
+    config = Shellfie::Config.new(font: { size: 10 }, lines: [Shellfie::Line.new(output: 'a日本b')])
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'out.svg')
+      described_class.new(config).render(path, shadow: false)
+
+      positions = File.read(path).scan(/<tspan x="([\d.]+)">(.)</).map { |x, text| [x.to_f, text] }
+      expect(positions).to eq([[30.0, 'a'], [36.0, '日'], [48.0, '本'], [60.0, 'b']])
+    end
+  end
+
   describe 'line preparation' do
     it 'preserves trailing output lines' do
       config = Shellfie::Config.new(lines: [Shellfie::Line.new(output: "one\n")])

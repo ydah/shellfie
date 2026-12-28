@@ -10,6 +10,38 @@ RSpec.describe 'animation output support' do
     expect(Shellfie::CLI::Generate::ANIMATED_FORMATS).to include('png-sequence')
   end
 
+  it 'plays every frame of an animated SVG with one stepped animation and no ImageMagick' do
+    config = Shellfie::Config.new(
+      animation: { typing_speed: 100, command_delay: 0, final_delay: 1_000, loop: true, cursor_blink: false },
+      frames: [Shellfie::Frame.new(prompt: '$ ', type: 'hi'), Shellfie::Frame.new(output: '日本 <ok>', delay: 500)]
+    )
+    expect(Shellfie::DependencyChecker).not_to receive(:ensure_imagemagick)
+
+    Dir.mktmpdir do |dir|
+      svg_path = File.join(dir, 'demo.svg')
+      html_path = File.join(dir, 'demo.html')
+      Shellfie.render(config, output: svg_path)
+      Shellfie.render(config, output: html_path)
+
+      svg = File.read(svg_path)
+      expect(svg).to include('shellfie-frames 1.8s step-end infinite', 'prefers-reduced-motion', '&lt;ok&gt;')
+      expect(svg.scan(/[\d.]+% \{ transform/).size).to eq(5)
+      ids = svg.scan(/<g id="(l\d+)">/).flatten
+      expect(svg.scan(/href="#(l\d+)"/).flatten.uniq).to match_array(ids)
+      expect(File.read(html_path)).to include('<!doctype html>', 'shellfie-frames', "$ hi\n日本 &lt;ok&gt;</pre>")
+    end
+  end
+
+  it 'stops an animated SVG after the configured number of loops' do
+    config = Shellfie::Config.new(animation: { loop_count: 2 }, frames: [Shellfie::Frame.new(output: 'ok', delay: 10)])
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'demo.svg')
+      Shellfie.render(config, output: path)
+      expect(File.read(path)).to match(/step-end 2 both/)
+    end
+  end
+
   it 'accepts APNG as an animated CLI format' do
     cli = Shellfie::CLI.new(['generate', 'config.yml', '-o', 'out.apng', '--format', 'apng', '--quiet'])
     config = Shellfie::Config.new(frames: [Shellfie::Frame.new(output: 'ok')])
