@@ -63,6 +63,7 @@ module Shellfie
         @title = (raw[:title] || 'Terminal Session').to_s
         @theme = (raw[:theme] || 'macos').to_s
         @terminal = defaults.merge(symbolize_keys(raw[:terminal] || {}))
+        validate_terminal
         @requires = Array(raw[:requires])
         raise ValidationError, 'steps must be an array' unless raw[:steps].is_a?(Array)
 
@@ -185,8 +186,11 @@ module Shellfie
           expanded, repeat = expand_step(entry, sets, stack)
           next unless expanded
 
+          if result.size + (expanded.size * repeat) > 10_000
+            raise ValidationError, 'Session has too many expanded steps (max 10,000)'
+          end
+
           repeat.times { result.concat(Shellfie::Config.deep_dup(expanded)) }
-          raise ValidationError, 'Session has too many expanded steps (max 10,000)' if result.size > 10_000
         end
       end
 
@@ -272,7 +276,6 @@ module Shellfie
       def validate
         raise ValidationError, 'mode must be run or replay' unless %w[run replay].include?(mode)
 
-        validate_terminal
         validate_requirements
         validate_steps
         capture_names = validate_captures

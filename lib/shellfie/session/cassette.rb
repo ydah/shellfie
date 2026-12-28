@@ -26,7 +26,7 @@ module Shellfie
       def self.read(path, idle_limit: nil)
         raise ParseError, "Cassette file not found: #{path}" unless File.file?(path)
 
-        content = File.open(path, 'rb') { |file| file.read(MAX_BYTES + 1) }
+        content = File.open(path, 'rb') { |file| file.read(MAX_BYTES + 1).to_s }
         raise ParseError, "Cassette is too large (max #{MAX_BYTES} bytes)" if content.bytesize > MAX_BYTES
 
         raw = parse(content, idle_limit: idle_limit)

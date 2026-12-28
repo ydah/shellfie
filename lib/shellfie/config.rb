@@ -80,6 +80,7 @@ module Shellfie
       @source_paths = Array(options[:source_paths])
 
       validate
+      @animation = @animation.merge(playback_speed: @animation[:playback_speed].to_f)
       freeze_state
     end
 
@@ -118,7 +119,9 @@ module Shellfie
       DEFAULTS.each do |key, value|
         next unless options.key?(key)
 
-        result[key] = if value.is_a?(Hash) && options[key].is_a?(Hash)
+        raise ValidationError, "#{key} must be a mapping" if value.is_a?(Hash) && !options[key].is_a?(Hash)
+
+        result[key] = if value.is_a?(Hash)
                         result[key].merge(options[key])
                       else
                         self.class.deep_dup(options[key])

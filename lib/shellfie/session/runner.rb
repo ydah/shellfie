@@ -516,7 +516,7 @@ module Shellfie
         return unless condition[:golden]
 
         path = File.expand_path(condition[:golden], @config.base_dir)
-        expected = File.open(path, 'rb') { |file| file.read(MAX_GOLDEN_BYTES + 1) }
+        expected = File.open(path, 'rb') { |file| file.read(MAX_GOLDEN_BYTES + 1).to_s }
         if expected.bytesize > MAX_GOLDEN_BYTES
           raise ResourceLimitError, "Text golden is too large (max #{MAX_GOLDEN_BYTES} bytes)"
         end

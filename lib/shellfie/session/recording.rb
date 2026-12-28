@@ -80,7 +80,7 @@ module Shellfie
 
       def asciicast(playback_speed: nil)
         output = events.select { |event| event.fetch(:visible, true) }
-                       .map { |event| event.merge(delay: event[:delay] / (playback_speed || 1.0)) }
+                       .map { |event| event.merge(delay: event[:delay] / (playback_speed || 1).to_f) }
         Terminal::Asciicast.dump(columns: screen.columns, rows: screen.rows, title: @title, events: output)
       end
 

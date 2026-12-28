@@ -40,6 +40,42 @@ RSpec.describe Shellfie::Parser do
       expect { described_class.parse_string('') }.to raise_error(Shellfie::ValidationError)
     end
 
+    it 'rejects invalid settings with the name of the setting' do
+      long_delay = Shellfie::Parser::ValidatesInput::MAX_FRAME_DELAY_MS + 1
+      {
+        '{}' => /Empty configuration/, 'title: x' => /either 'lines' or 'frames'/, "lines:\nframes:" => /either/,
+        'include_policy: none' => /include_policy/, 'window: x' => /window must be a mapping/,
+        'font: { sise: 1 }' => /Unknown font key.*sise -> size/, 'animation: { sped: 1 }' => /Unknown animation key/,
+        'cursor: { stile: x }' => /Unknown cursor key/, 'limits: { max_line: 1 }' => /Unknown limits key/,
+        'window_decoration: { shadow: { blurr: 1 } }' => /Unknown window_decoration.shadow key/,
+        'window_theme: x' => /Invalid window_theme 'x'/, 'color_scheme: x' => /Invalid color_scheme 'x'/,
+        'lines: [x]' => /lines\[0\] must be a mapping/, 'lines: [{ prompt_color: red }]' => /at least one of prompt/,
+        'lines: [{ output: x, selected: 1 }]' => /lines\[0\].selected must be true or false/,
+        'frames: x' => /frames must be an array/, 'frames: [x]' => /frames\[0\] must be a mapping/,
+        'frames: [{ typo: x }]' => /Unknown frames\[0\] key/, 'frames: [{ output_color: red }]' => /must include type/,
+        'frames: [{ type: x, prompt: 1 }]' => /frames\[0\].prompt must/, 'frames: [{ output: 1 }]' => /frames\[0\].output must/,
+        'frames: [{ screen: x }]' => /array of strings/, 'frames: [{ screen: [1] }]' => /array of strings/,
+        'frames: [{ type: x, prompt_color: 1 }]' => /prompt_color must/,
+        'frames: [{ type: x, command_color: 1 }]' => /command_color must/,
+        'frames: [{ type: x, output_color: 1 }]' => /output_color must/,
+        'frames: [{ delay: x }]' => /delay must be a non-negative integer/,
+        "frames: [{ delay: #{long_delay} }]" => /delay must be at most/
+      }.each do |yaml, message|
+        expect { described_class.parse_string(yaml) }.to raise_error(Shellfie::ValidationError, message), yaml
+      end
+      expect(described_class.parse_string("frames: [{ delay: 0 }, { delay: #{long_delay - 1} }]").frames.size).to eq(2)
+    end
+
+    it 'limits nesting and the number of collections' do
+      nested = ->(depth) { "#{'[' * depth}#{']' * depth}" }
+      expect(Shellfie::YAMLSafety.validate_tree(YAML.safe_load(nested.call(101)))).to be_an(Array)
+      expect { described_class.parse_string(nested.call(102)) }.to raise_error(Shellfie::ParseError, /nesting is too deep/)
+
+      stub_const('Shellfie::YAMLSafety::MAX_NODES', 3)
+      expect(Shellfie::YAMLSafety.validate_tree({ a: [], b: {} })).to eq({ a: [], b: {} })
+      expect { Shellfie::YAMLSafety.validate_tree([[], [], []]) }.to raise_error(Shellfie::ParseError, /max 3 collections/)
+    end
+
     it 'raises ValidationError for invalid theme' do
       yaml = <<~YAML
         theme: nonexistent

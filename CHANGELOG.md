@@ -36,11 +36,15 @@
 - Write SVG, HTML, and formatted configuration files with LF line endings on Windows, so `format --check` passes after `format`.
 - Fix `format --check` always failing for configuration files with non-ASCII text.
 - Fix dropped gaps and styled trailing blanks in session screens, indexed underline colors applied as backgrounds, and a crash when wide characters overlap.
+- Report empty configuration, session, cassette, and golden files, empty standard input, includes that are not mappings, and mistyped sections as errors instead of crashing.
+- Reject oversized `repeat` combinations before copying their steps.
+- Keep fractions of a millisecond when `animation.playback_speed` is a whole number.
 
 ### Security
 
 - Stop raster output from embedding the contents of a local file when a line starts with `@` followed by its path.
 - Bound memory used by oversized cursor and editing control parameters.
+- Apply `include_policy: root` declared by an included configuration to the files that it includes.
 
 ## 1.1.0 - 2026-08-29
 

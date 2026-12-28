@@ -19,7 +19,7 @@ module Shellfie
       include ValidatesInput
 
       def parse(path)
-        return parse_string($stdin.read(MAX_INCLUDE_BYTES + 1), base_dir: Dir.pwd) if path == '-'
+        return parse_string($stdin.read(MAX_INCLUDE_BYTES + 1).to_s, base_dir: Dir.pwd) if path == '-'
 
         source_path = File.realpath(path)
         content = read_config(source_path)
@@ -83,8 +83,10 @@ module Shellfie
         return raw unless raw.is_a?(Hash) && raw[:include]
         raise ParseError, "YAML include depth exceeds #{MAX_INCLUDE_DEPTH}" if depth >= MAX_INCLUDE_DEPTH
 
-        policy ||= raw[:include_policy] || 'allow'
-        raise ParseError, 'include_policy must be allow or root' unless %w[allow root].include?(policy)
+        declared = raw[:include_policy] || 'allow'
+        raise ParseError, 'include_policy must be allow or root' unless %w[allow root].include?(declared)
+
+        policy = declared unless policy == 'root'
 
         included_config = Array(raw[:include]).reduce({}) do |merged, include_path|
           deep_merge(merged, load_include(include_path, base_dir, root: root, policy: policy, stack: stack,
@@ -107,7 +109,7 @@ module Shellfie
           policy: policy,
           state: state,
           depth: depth + 1
-        ) || {}
+        )
       end
 
       def resolve_include(include_path, base_dir, root:, policy:)
@@ -148,10 +150,11 @@ module Shellfie
           raise ParseError, "Included YAML is too large in total (max #{MAX_TOTAL_INCLUDE_BYTES} bytes)"
         end
 
-        YAML.safe_load(content, symbolize_names: true, aliases: true).tap do |included_raw|
-          YAMLSafety.validate_tree(included_raw)
-          state[:cache][include_file] = included_raw
-        end
+        included_raw = YAML.safe_load(content, symbolize_names: true, aliases: true) || {}
+        YAMLSafety.validate_tree(included_raw)
+        raise ParseError, "Included configuration must be a YAML mapping: #{include_file}" unless included_raw.is_a?(Hash)
+
+        state[:cache][include_file] = included_raw
       end
 
       def read_config(path)

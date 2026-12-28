@@ -45,7 +45,7 @@ module Shellfie
     def read_file(path, max_bytes:, label: 'Configuration')
       raise ParseError, "#{label} file not found: #{path}" unless File.file?(path)
 
-      content = File.open(path, 'rb') { |file| file.read(max_bytes + 1) }
+      content = File.open(path, 'rb') { |file| file.read(max_bytes + 1).to_s }
       raise ParseError, "#{label} file is too large: #{path} (max #{max_bytes} bytes)" if content.bytesize > max_bytes
 
       content
@@ -90,8 +90,7 @@ module Shellfie
     end
 
     def validation_location(content, message)
-      locations = {}
-      collect_locations(Psych.parse(content).root, [], locations)
+      locations = locations_in(content)
       target = validation_path(message)
       return locations[target] if target && locations[target]
 
@@ -104,11 +103,15 @@ module Shellfie
     end
 
     def location_for_path(content, path)
-      locations = {}
-      collect_locations(Psych.parse(content).root, [], locations)
+      locations = locations_in(content)
       locations[path] || locations[path[0...-1]]
     rescue Psych::Exception
       nil
+    end
+
+    def locations_in(content)
+      document = Psych.parse(content)
+      {}.tap { |locations| collect_locations(document.root, [], locations) if document }
     end
 
     def collect_locations(node, path, locations)

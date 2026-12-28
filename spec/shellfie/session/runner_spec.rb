@@ -510,6 +510,7 @@ unless Gem.win_platform?
         limit = described_class::MAX_GOLDEN_BYTES
         { 'other.txt' => "other\n", 'full.txt' => 'x' * limit, 'large.txt' => 'x' * (limit + 1) }
           .each { |name, content| File.write(File.join(dir, name), content) }
+        File.write(File.join(dir, 'empty.txt'), '')
         runner = offline_runner(path: File.join(dir, 'session.yml'))
         runner.instance_variable_get(:@session).record("ready\r\ndone", status: 1)
 
@@ -522,6 +523,7 @@ unless Gem.win_platform?
           [{ golden: 'other.txt' }, 'Text golden mismatch: other.txt'],
           [{ golden: 'full.txt' }, 'Text golden mismatch: full.txt'],
           [{ golden: 'large.txt' }, /Text golden is too large/],
+          [{ golden: 'empty.txt' }, 'Text golden mismatch: empty.txt'],
           [{ golden: 'missing.txt' }, 'Text golden not found: missing.txt'],
           [{ cursor_row: 0 }, 'Expected cursor row 0, got 1'],
           [{ cursor_column: 5 }, 'Expected cursor column 5, got 4'],
