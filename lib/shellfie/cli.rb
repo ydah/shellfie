@@ -86,7 +86,7 @@ module Shellfie
     end
 
     def report_error(error, command, options, validation_path)
-      if command == 'validate' && options&.format != 'text'
+      if command == 'validate' && options && (VALIDATION_FORMATS - ['text']).include?(options.format)
         emit_validation_report(options, valid: false, path: validation_path, error: error)
       else
         warn_error "Error: #{error.message}"

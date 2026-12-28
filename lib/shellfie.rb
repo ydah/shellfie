@@ -14,6 +14,9 @@ module Shellfie
     autoload :Generator, File.expand_path('shellfie/animation/generator', __dir__)
   end
 
+  LOADING = Mutex.new
+  private_constant :LOADING
+
   class << self
     def parse(source)
       Parser.parse(source)
@@ -27,6 +30,7 @@ module Shellfie
     def render(config_or_source, output:, animate: nil, scale: 1, shadow: true, transparent: false, format: nil)
       config = config_or_source.is_a?(Config) ? config_or_source : parse(config_or_source)
       animated = animate.nil? ? config.animated? : animate
+      load_renderers
 
       if animated
         Animation::Generator.new(config).generate(output, scale: scale, shadow: shadow, transparent: transparent,
@@ -34,6 +38,11 @@ module Shellfie
       else
         Renderer.new(config).render(output, scale: scale, shadow: shadow, transparent: transparent, format: format)
       end
+    end
+
+    # Ruby 3.0 can deadlock when several threads autoload at the same time.
+    def load_renderers
+      LOADING.synchronize { Animation::Generator }
     end
 
     def inspect_config(source, scale: 1, shadow: true)

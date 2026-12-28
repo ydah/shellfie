@@ -59,7 +59,9 @@ module Shellfie
 
       def append_final_frame(frames, current_lines)
         delay = @config.animation[:final_delay]
-        frames << { lines: build_display_lines(current_lines), delay: delay } if delay.positive?
+        return unless delay.positive? || frames.empty?
+
+        frames << { lines: build_display_lines(current_lines), delay: [delay, 1].max }
       end
 
       def command_frames(current_lines, frame)
@@ -155,7 +157,7 @@ module Shellfie
         data = []
         if line.prompt || line.command
           data << command_line(
-            line.prompt,
+            line.prompt || '',
             line.command,
             prompt_color: line.prompt_color,
             command_color: line.command_color

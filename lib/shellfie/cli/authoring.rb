@@ -127,7 +127,8 @@ module Shellfie
             rescue Shellfie::Error, SystemCallError => e
               warn_error "Error: #{e.message}"
             end
-            previous = watch_snapshot(watched)
+            # Files changed while rendering keep their earlier time, so that the next check sees the change.
+            previous = watch_snapshot(watched).merge(current.slice(*watched))
           end
           sleep options.interval
         end

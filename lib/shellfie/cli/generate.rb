@@ -154,6 +154,7 @@ module Shellfie
         workers = [options.jobs || 1, jobs.size].min
         return jobs.filter_map { |job| render_job(job, options) } if workers <= 1
 
+        Shellfie.load_renderers
         queue = Queue.new
         jobs.each_with_index { |job, index| queue << [index, job] }
         results = Array.new(jobs.size)

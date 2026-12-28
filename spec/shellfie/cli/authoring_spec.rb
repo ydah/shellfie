@@ -145,6 +145,45 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  it 'renders again when a file changes while it is rendering' do
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'root.yml')
+      output = File.join(dir, 'out.svg')
+      File.write(input, "lines:\n  - output: first\n")
+      cli = described_class.new(['watch', input, '-o', output, '--quiet'])
+      allow(Shellfie::Renderer).to receive(:new).and_wrap_original do |original, *args|
+        original.call(*args).tap do
+          File.write(input, "lines:\n  - output: second\n")
+          File.utime(Time.now, Time.now + 5, input)
+        end
+      end
+      checks = 0
+      allow(cli).to receive(:sleep) { raise Interrupt if (checks += 1) == 2 }
+
+      expect { cli.run }.to output(/Stopped/).to_stdout
+      expect(File.read(output)).to include('second')
+    end
+  end
+
+  it 'keeps watching after an error' do
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'root.yml')
+      output = File.join(dir, 'out.svg')
+      File.write(input, "lines: 1\n")
+      cli = described_class.new(['watch', input, '-o', output, '--quiet'])
+      checks = 0
+      allow(cli).to receive(:sleep) do
+        raise Interrupt if (checks += 1) == 2
+
+        File.write(input, "lines:\n  - output: fixed\n")
+        File.utime(Time.now, Time.now + 5, input)
+      end
+
+      expect { cli.run }.to output(/Stopped/).to_stdout.and output(/Error: .*lines/).to_stderr
+      expect(File.read(output)).to include('fixed')
+    end
+  end
+
   it 'runs version 2 sessions when an included file changes' do
     Dir.mktmpdir do |dir|
       included = File.join(dir, 'steps.yml')
