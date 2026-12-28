@@ -6,6 +6,7 @@ module Shellfie
   module Terminal
     class ANSILineBuffer
       CONTINUATION = Object.new.freeze
+      MAX_MOVED_COLUMN = 10_000
 
       def initialize(tab_width: 8)
         @cells = []
@@ -44,18 +45,18 @@ module Shellfie
         amount = first_param(params, default: 1)
         case command
         when 'C'
-          @column += amount
+          @column = [@column + amount, [@column, MAX_MOVED_COLUMN].max].min
         when 'D'
           @column = [@column - amount, 0].max
         when 'G'
-          @column = [amount - 1, 0].max
+          @column = (amount - 1).clamp(0, MAX_MOVED_COLUMN)
         end
       end
 
       def position(params)
         values = params.to_s.split(';')
         column = values.length >= 2 ? Integer(values[1], exception: false) : 1
-        @column = [[column || 1, 1].max - 1, 0].max
+        @column = ((column || 1) - 1).clamp(0, MAX_MOVED_COLUMN)
       end
 
       def clear(command, params)

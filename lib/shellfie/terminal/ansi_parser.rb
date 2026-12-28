@@ -33,6 +33,34 @@ module Shellfie
         scan_segments(input)
       end
 
+      def style
+        segment_for(nil)
+      end
+
+      def apply_sgr(codes_str)
+        return reset_state if codes_str.empty?
+
+        codes = sgr_codes(codes_str)
+        i = 0
+
+        while i < codes.length
+          code = codes[i]
+          if code.is_a?(Array) && code.first == :underline_style
+            apply_underline_style(code.last)
+          else
+            i = apply_sgr_code(code, codes, i)
+          end
+          i += 1
+        end
+      end
+
+      def apply_osc(value)
+        return unless value.to_s.start_with?('8;')
+
+        uri = value.to_s.split(';', 3)[2].to_s
+        @link = uri.empty? ? nil : safe_link(uri)
+      end
+
       private
 
       def reset_line_state
@@ -66,9 +94,9 @@ module Shellfie
               segments << segment_for(current_text)
               current_text = +''
             end
-            apply_sgr_codes(scanner[1])
+            apply_sgr(scanner[1])
           else
-            current_text << scanner.getch
+            current_text << (scanner.scan(/[^\e]+/) || scanner.getch)
           end
         end
 
@@ -116,23 +144,6 @@ module Shellfie
           conceal: @conceal,
           link: @link
         )
-      end
-
-      def apply_sgr_codes(codes_str)
-        return reset_state if codes_str.empty?
-
-        codes = sgr_codes(codes_str)
-        i = 0
-
-        while i < codes.length
-          code = codes[i]
-          if code.is_a?(Array) && code.first == :underline_style
-            apply_underline_style(code.last)
-          else
-            i = apply_sgr_code(code, codes, i)
-          end
-          i += 1
-        end
       end
 
       def apply_underline_style(index)
@@ -222,13 +233,6 @@ module Shellfie
             []
           end
         end
-      end
-
-      def apply_osc(value)
-        return unless value.to_s.start_with?('8;')
-
-        uri = value.to_s.split(';', 3)[2].to_s
-        @link = uri.empty? ? nil : safe_link(uri)
       end
 
       def safe_link(value)

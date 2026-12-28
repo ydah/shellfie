@@ -144,6 +144,18 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
       expect(parser.parse("\e[21mdouble").first.underline_style).to eq(:double)
     end
 
+    it 'drops non-printing sequences without leaking their bytes' do
+      text = parser.parse("\e[?25la\e(Bb\e[2 qc\e[>4;2md\e=e").map(&:text).join
+
+      expect(text).to eq('abcde')
+    end
+
+    it 'bounds oversized cursor movement' do
+      text = parser.parse("\e[999999999Cx").map(&:text).join
+
+      expect(text.length).to be <= Shellfie::Terminal::ANSILineBuffer::MAX_MOVED_COLUMN + 1
+    end
+
     it 'applies carriage returns and backspaces' do
       expect(parser.parse("old\rnew").first.text).to eq('new')
       expect(parser.parse("abc\bX").first.text).to eq('abX')

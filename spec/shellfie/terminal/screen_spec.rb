@@ -184,4 +184,111 @@ RSpec.describe Shellfie::Terminal::Screen do
 
     expect(screen.to_s).to eq('   X')
   end
+
+  it 'keeps the gaps left by cursor movement when rendering lines' do
+    screen = described_class.new(columns: 20, rows: 3)
+
+    screen.feed("\e[1;5Hname\e[1;12Hsize")
+
+    expect(screen.render_lines).to eq(['    name   size'])
+  end
+
+  it 'consumes charset, keypad, and private mode sequences emitted by common programs' do
+    screen = described_class.new(columns: 20, rows: 2)
+
+    screen.feed("a\e(B\e[mb\e=\e>\e[>4;2m\e[?2004h\e[2 qc")
+    screen.feed("\e(").feed('Bd')
+
+    expect(screen.render_lines).to eq(['abcd'])
+  end
+
+  it 'translates DEC line drawing characters' do
+    screen = described_class.new(columns: 20, rows: 2)
+
+    screen.feed("\e(0lqk\e(Blq \e)0\x0ex\x0fx")
+
+    expect(screen.to_s).to eq('┌─┐lq │x')
+  end
+
+  it 'applies absolute positioning, erase, scroll, and repeat controls' do
+    screen = described_class.new(columns: 10, rows: 3)
+    screen.feed("abcdef\e[1G\e[3X\e[3dz\e[3b")
+    expect(screen.lines).to eq(['   def', '', 'zzzz'])
+
+    screen.feed("\e[S")
+    expect(screen.lines).to eq(['', 'zzzz'])
+
+    screen.feed("\e[2T")
+    expect(screen.lines).to eq([''])
+  end
+
+  it 'moves backward and forward through tab stops' do
+    screen = described_class.new(columns: 30, rows: 1)
+
+    screen.feed("\e[2Ia\e[2Zb")
+
+    expect(screen.to_s).to eq('        b       a')
+  end
+
+  it 'overwrites the last column while autowrap is disabled' do
+    screen = described_class.new(columns: 5, rows: 2)
+
+    screen.feed("\e[?7labcdefg")
+    expect(screen.lines).to eq(['abcdg'])
+
+    screen.feed("\e[?7h\rabcdefg")
+    expect(screen.lines).to eq(%w[abcde fg])
+  end
+
+  it 'restores colors together with a saved cursor and resets everything on RIS' do
+    screen = described_class.new(columns: 10, rows: 2)
+    screen.feed("\e[31m\e7\e[0mxy\e8z")
+    expect(screen.render_lines).to eq(["\e[31mz\e[0my"])
+
+    screen.feed("\ecplain")
+    expect(screen.render_lines).to eq(['plain'])
+  end
+
+  it 'keeps blanks that carry a visible style' do
+    screen = described_class.new(columns: 6, rows: 2)
+
+    screen.feed("\e[7m ab \e[0m\r\n\e[44mx\e[K")
+
+    expect(screen.render_lines).to eq(["\e[7m ab \e[0m", "\e[44mx     \e[0m"])
+  end
+
+  it 'does not turn an indexed underline color into a background color' do
+    screen = described_class.new(columns: 10, rows: 1)
+
+    screen.feed("\e[4;58;5;1mx")
+
+    segment = Shellfie::Terminal::ANSIParser.new.parse(screen.render_lines.first).first
+    expect(segment).to have_attributes(underline_color: :red, background: nil)
+  end
+
+  it 'keeps safe hyperlinks in rendered lines' do
+    screen = described_class.new(columns: 10, rows: 1)
+
+    screen.feed("\e]8;;https://example.com\e\\link\e]8;;\e\\ \e]8;;javascript:x\e\\no")
+
+    expect(screen.render_lines).to eq(["\e]8;;https://example.com\e\\link\e]8;;\e\\ no"])
+  end
+
+  it 'clears the other half of wide cells that are partly overwritten' do
+    screen = described_class.new(columns: 10, rows: 1)
+
+    screen.feed("a界b\r界")
+    expect(screen.to_s).to eq('界 b')
+
+    screen.feed('界')
+    expect(screen.to_s).to eq('界界')
+  end
+
+  it 'bounds oversized control parameters' do
+    screen = described_class.new(columns: 5, rows: 2)
+
+    screen.feed("ab\e[999999999P\e[999999999@\e[999999999b\e[999999999S")
+
+    expect(screen.lines).to eq([''])
+  end
 end

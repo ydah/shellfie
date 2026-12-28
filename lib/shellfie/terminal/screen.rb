@@ -6,11 +6,18 @@ require_relative 'ansi_parser'
 module Shellfie
   module Terminal
     class Screen
-      CSI = %r{\A\e\[([0-9;:?]*)([ -/]*)?([@-~])\z}
+      CSI = %r{\A\e\[([<-?]?)([0-?]*)([ -/]*)([@-~])\z}
       STRING_CONTROL = /\e(?:\]|P|_|\^).*?(?:\a|\e\\)/m
-      TOKENS = %r{#{STRING_CONTROL}|\e\[[0-9;:?]*[ -/]*[@-~]|\e[78DEM]|[\r\n\b\t\a]|\X}m
+      TOKENS = %r{
+        [\ -~]+(?![^\x00-\x7f])|#{STRING_CONTROL}|\e\[[0-?]*[\ -/]*[@-~]|\e[\ -/]+[0-~]|\e[0-OQ-WYZ\\`-~]|
+        [\x00-\x1a\x7f]|\X
+      }mx
       MAX_PENDING_CONTROL_BYTES = 1_048_576
       CONTINUATION = Object.new.freeze
+      LINE_DRAWING = ['`afgjklmnopqrstuvwxyz{|}~', '◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·'].freeze
+
+      Cell = Struct.new(:text, :style)
+      private_constant :Cell
 
       attr_reader :row, :column, :rows, :columns
 
@@ -19,18 +26,10 @@ module Shellfie
         @rows = rows
         @tab_width = tab_width
         @graphics_policy = graphics_policy
-        @cells = Array.new(rows) { Array.new(columns) }
-        @row = 0
-        @column = 0
-        @saved_cursor = [0, 0]
-        @scroll_top = 0
-        @scroll_bottom = rows - 1
-        @primary_state = nil
         @pending_control = +''
         @discarding_control = nil
         @discard_control_tail = +''
-        @wrap_pending = false
-        @ansi_parser = ANSIParser.new
+        reset
       end
 
       def feed(text)
@@ -67,56 +66,126 @@ module Shellfie
 
       private
 
+      def reset
+        @row = @column = 0
+        @scroll_top = 0
+        @scroll_bottom = @rows - 1
+        @primary_state = nil
+        @wrap_pending = false
+        @autowrap = true
+        @last_grapheme = nil
+        @charsets = { '(' => 'B', ')' => 'B' }
+        @active_charset = '('
+        use_parser(ANSIParser.new)
+        @saved_cursor = cursor_state
+        @cells = blank_rows
+      end
+
+      def use_parser(parser)
+        @ansi_parser = parser
+        update_style
+      end
+
+      def update_style
+        @style = @ansi_parser.style.freeze
+        @blank_style = @style.background && ANSIParser.new.style.tap { |style| style.background = @style.background }.freeze
+      end
+
+      def cursor_state
+        [@row, @column, @ansi_parser.dup, @charsets.dup, @active_charset]
+      end
+
+      def restore_cursor
+        @wrap_pending = false
+        @row, @column, parser, charsets, @active_charset = @saved_cursor
+        @charsets = charsets.dup
+        use_parser(parser.dup)
+      end
+
+      def blank_cell
+        @blank_style && Cell.new(' ', @blank_style)
+      end
+
+      def blank_row
+        Array.new(@columns) { blank_cell }
+      end
+
+      def blank_rows
+        Array.new(@rows) { blank_row }
+      end
+
       def render_row(cells)
         visible = cells.reject { |cell| cell.equal?(CONTINUATION) }
-        last = visible.rindex { |cell| cell && cell.text != ' ' }
+        last = visible.rindex { |cell| cell && (cell.text != ' ' || visible_blank?(cell.style)) }
         return '' unless last
 
-        visible[0..last].chunk { |cell| style_key(cell) }.map do |_style, group|
-          cells_in_style = group.to_a
-          text = cells_in_style.map { |cell| cell&.text || ' ' }.join
-          styled_cell(cells_in_style.first, text)
+        visible[0..last].chunk_while { |left, right| left&.style == right&.style }.map do |group|
+          styled_text(group.first&.style, group.map { |cell| cell&.text || ' ' }.join)
         end.join
       end
 
+      def visible_blank?(style)
+        style.background || style.reverse || style.underline || style.strikethrough || style.overline
+      end
+
       def apply_token(token)
-        return if token.match?(/\A\e(?:\]|P|_|\^)/)
+        return write_ascii(token) if token.match?(/\A[ -~]+\z/)
+        return apply_osc(token) if token.start_with?("\e]")
+        return if token.match?(/\A\e[P_^]/)
 
         match = CSI.match(token)
-        if match
-          @ansi_parser.parse(token) if match[3] == 'm'
-          @wrap_pending = false unless match[3] == 'm'
-          return apply_csi(match[1], match[3])
+        return apply_control_or_text(token) unless match
+
+        _all, prefix, params, intermediates, command = match.to_a
+        return unless intermediates.empty? && ['', '?'].include?(prefix)
+
+        if command == 'm'
+          return unless prefix.empty?
+
+          @ansi_parser.apply_sgr(params)
+          return update_style
         end
 
-        apply_control_or_text(token)
+        @wrap_pending = false
+        apply_csi(prefix, params, command)
+      end
+
+      def apply_osc(token)
+        @ansi_parser.apply_osc(token[2..].sub(/(?:\a|\e\\)\z/, ''))
+        update_style
       end
 
       def apply_control_or_text(token)
         case token
         when "\r" then @column = 0
                        @wrap_pending = false
-        when "\n" then newline(reset_column: false)
+        when "\n", "\v", "\f" then newline(reset_column: false)
         when "\b" then @column = [@column - 1, 0].max
                        @wrap_pending = false
         when "\t"
           @column = [@column + @tab_width - (@column % @tab_width), @columns - 1].min
           @wrap_pending = false
-        when "\a" then nil
-        when "\e7" then @saved_cursor = [@row, @column]
-        when "\e8" then @row, @column = @saved_cursor
+        when "\x0e" then @active_charset = ')'
+        when "\x0f" then @active_charset = '('
+        when /\A\e([()])(.)\z/ then @charsets[Regexp.last_match(1)] = Regexp.last_match(2)
+        when "\e7" then @saved_cursor = cursor_state
+        when "\e8" then restore_cursor
+        when "\ec" then reset
         when "\eD" then newline(reset_column: false)
         when "\eE" then newline
         when "\eM" then reverse_index
+        when /\A[\x00-\x1f\x7f]/ then nil
         else write(token)
         end
       end
 
-      def apply_csi(params, command)
-        private_mode = params.start_with?('?')
-        values = params.delete_prefix('?').split(';').map { |value| Integer(value, exception: false) || 0 }
-        amount = values.first.to_i.positive? ? values.first : 1
-        return move_cursor(command, amount) if %w[A B C D E F G].include?(command)
+      def apply_csi(prefix, params, command)
+        values = params.split(';').map { |value| Integer(value, 10, exception: false) || 0 }
+        return change_private_mode(command, values) if prefix == '?' && %w[h l].include?(command)
+        return if prefix == '?' && !%w[J K].include?(command)
+
+        amount = [values.first.to_i.positive? ? values.first : 1, [@columns, @rows].max].min
+        return move_cursor(command, amount) if %w[A B C D E F G I Z ` a d e].include?(command)
 
         case command
         when 'H', 'f' then position(values)
@@ -126,30 +195,70 @@ module Shellfie
         when 'P' then delete_characters(amount)
         when 'L' then insert_lines(amount)
         when 'M' then delete_lines(amount)
-        when 's' then @saved_cursor = [@row, @column]
-        when 'u' then @row, @column = @saved_cursor
+        when 'X' then erase_cells(@column...[@column + amount, @columns].min)
+        when 'S' then scroll_up(amount)
+        when 'T' then scroll_down(amount) if values.size <= 1
+        when 'b' then repeat_last_grapheme(amount)
+        when 's' then @saved_cursor = cursor_state
+        when 'u' then restore_cursor
         when 'r' then update_scroll_region(values)
-        when 'h' then enter_alternate_screen if alternate_screen_mode?(private_mode, values)
-        when 'l' then leave_alternate_screen if alternate_screen_mode?(private_mode, values)
         end
+      end
+
+      def change_private_mode(command, values)
+        enabled = command == 'h'
+        @autowrap = enabled if values.include?(7)
+        return if (values & [47, 1047, 1049]).empty?
+
+        enabled ? enter_alternate_screen : leave_alternate_screen
+      end
+
+      def repeat_last_grapheme(amount)
+        amount.times { write(@last_grapheme) } if @last_grapheme
       end
 
       def move_cursor(command, amount)
         case command
         when 'A' then @row = [@row - amount, 0].max
-        when 'B' then @row = [@row + amount, @rows - 1].min
-        when 'C' then @column = [@column + amount, @columns - 1].min
+        when 'B', 'e' then @row = [@row + amount, @rows - 1].min
+        when 'C', 'a' then @column = [@column + amount, @columns - 1].min
         when 'D' then @column = [@column - amount, 0].max
         when 'E' then @row = [@row + amount, @rows - 1].min
                       @column = 0
         when 'F' then @row = [@row - amount, 0].max
                       @column = 0
-        when 'G' then @column = [[amount - 1, 0].max, @columns - 1].min
+        when 'G', '`' then @column = [amount - 1, @columns - 1].min
+        when 'I' then @column = [((@column / @tab_width) + amount) * @tab_width, @columns - 1].min
+        when 'Z' then @column = [((@column.to_f / @tab_width).ceil - amount) * @tab_width, 0].max
+        when 'd' then @row = [amount - 1, @rows - 1].min
         end
       end
 
-      def alternate_screen_mode?(private_mode, values)
-        private_mode && (values & [47, 1047, 1049]).any?
+      def write_ascii(text)
+        text = text.tr(*LINE_DRAWING) if @charsets[@active_charset] == '0'
+        @last_grapheme = text[-1]
+        index = 0
+        while index < text.length
+          newline if @wrap_pending
+          count = [text.length - index, @columns - @column].min
+          write_cells(text[index, count])
+          index += count
+          next unless @column >= @columns
+
+          @column = @columns - 1
+          @wrap_pending = @autowrap
+          index = [index, text.length - 1].max unless @autowrap
+        end
+      end
+
+      def write_cells(text)
+        cells = @cells[@row]
+        clear_wide_cell(@row, @column)
+        text.each_char do |char|
+          cells[@column] = Cell.new(char, @style)
+          @column += 1
+        end
+        cells[@column] = nil if cells[@column].equal?(CONTINUATION)
       end
 
       def write(grapheme)
@@ -159,28 +268,32 @@ module Shellfie
         return if width.zero?
 
         newline if @wrap_pending
-        newline if @column + width > @columns
+        if @column + width > @columns
+          @autowrap ? newline : @column = [@columns - width, 0].max
+        end
 
+        @last_grapheme = grapheme
         clear_wide_cell(@row, @column)
-        @cells[@row][@column] = @ansi_parser.parse(grapheme).first
+        clear_wide_cell(@row, @column + 1) if width == 2
+        @cells[@row][@column] = Cell.new(grapheme, @style)
         @cells[@row][@column + 1] = CONTINUATION if width == 2 && @column + 1 < @columns
         @column += width
         return unless @column >= @columns
 
         @column = @columns - 1
-        @wrap_pending = true
+        @wrap_pending = @autowrap
       end
 
       def append_to_previous_grapheme(grapheme)
-        return if @column.zero?
+        return if grapheme.ascii_only? || (@column.zero? && !@wrap_pending)
 
         owner_column = @wrap_pending ? @column : @column - 1
         owner_column -= 1 if @cells[@row][owner_column].equal?(CONTINUATION)
         owner = @cells[@row][owner_column]
-        return unless owner && TextMetrics.graphemes(owner.text + grapheme).size == 1
+        return unless owner && (owner.text + grapheme).match?(/\A\X\z/)
 
         old_width = TextMetrics.grapheme_width(owner.text)
-        owner.text << grapheme
+        owner.text += grapheme
         new_width = TextMetrics.grapheme_width(owner.text)
         if old_width == 1 && new_width == 2 && owner_column + 1 < @columns
           @cells[@row][owner_column + 1] = CONTINUATION
@@ -196,8 +309,7 @@ module Shellfie
       def newline(reset_column: true)
         @wrap_pending = false
         if @row == @scroll_bottom
-          @cells.delete_at(@scroll_top)
-          @cells.insert(@scroll_bottom, Array.new(@columns))
+          scroll_up(1)
           @column = 0 if reset_column
           return
         end
@@ -212,11 +324,25 @@ module Shellfie
       end
 
       def reverse_index
+        @wrap_pending = false
         if @row == @scroll_top
-          @cells.insert(@scroll_top, Array.new(@columns))
-          @cells.delete_at(@scroll_bottom + 1)
+          scroll_down(1)
         else
           @row = [@row - 1, 0].max
+        end
+      end
+
+      def scroll_up(amount)
+        amount.times do
+          @cells.delete_at(@scroll_top)
+          @cells.insert(@scroll_bottom, blank_row)
+        end
+      end
+
+      def scroll_down(amount)
+        amount.times do
+          @cells.delete_at(@scroll_bottom)
+          @cells.insert(@scroll_top, blank_row)
         end
       end
 
@@ -235,11 +361,11 @@ module Shellfie
         return if @primary_state
 
         @primary_state = [@cells, @row, @column, @saved_cursor, @scroll_top, @scroll_bottom, @wrap_pending]
-        @cells = Array.new(@rows) { Array.new(@columns) }
+        @cells = blank_rows
         @row = @column = @scroll_top = 0
         @wrap_pending = false
         @scroll_bottom = @rows - 1
-        @saved_cursor = [0, 0]
+        @saved_cursor = cursor_state
       end
 
       def leave_alternate_screen
@@ -257,13 +383,13 @@ module Shellfie
       def erase_display(mode)
         case mode
         when 1
-          (0...@row).each { |index| @cells[index] = Array.new(@columns) }
+          (0...@row).each { |index| @cells[index] = blank_row }
           erase_line(1)
         when 2, 3
-          @cells = Array.new(@rows) { Array.new(@columns) }
+          @cells = blank_rows
         else
           erase_line(0)
-          ((@row + 1)...@rows).each { |index| @cells[index] = Array.new(@columns) }
+          ((@row + 1)...@rows).each { |index| @cells[index] = blank_row }
         end
       end
 
@@ -273,15 +399,19 @@ module Shellfie
                 when 2 then 0...@columns
                 else @column...@columns
                 end
+        erase_cells(range)
+      end
+
+      def erase_cells(range)
         range.each do |index|
           clear_wide_cell(@row, index)
-          @cells[@row][index] = nil
+          @cells[@row][index] = blank_cell
         end
       end
 
       def insert_characters(amount)
         clear_wide_cell(@row, @column)
-        amount.times { @cells[@row].insert(@column, nil) }
+        amount.times { @cells[@row].insert(@column, blank_cell) }
         @cells[@row] = @cells[@row].first(@columns)
         repair_wide_cells(@row)
       end
@@ -289,7 +419,7 @@ module Shellfie
       def delete_characters(amount)
         (@column...[@column + amount, @columns].min).each { |index| clear_wide_cell(@row, index) }
         @cells[@row].slice!(@column, amount)
-        @cells[@row].concat(Array.new(amount)).slice!(@columns..)
+        @cells[@row].concat(Array.new(amount) { blank_cell }).slice!(@columns..)
         repair_wide_cells(@row)
       end
 
@@ -297,7 +427,7 @@ module Shellfie
         return unless @row.between?(@scroll_top, @scroll_bottom)
 
         [amount, @scroll_bottom - @row + 1].min.times do
-          @cells.insert(@row, Array.new(@columns))
+          @cells.insert(@row, blank_row)
           @cells.delete_at(@scroll_bottom + 1)
         end
       end
@@ -307,7 +437,7 @@ module Shellfie
 
         [amount, @scroll_bottom - @row + 1].min.times do
           @cells.delete_at(@row)
-          @cells.insert(@scroll_bottom, Array.new(@columns))
+          @cells.insert(@scroll_bottom, blank_row)
         end
       end
 
@@ -337,7 +467,7 @@ module Shellfie
           end
           return [text[0...start], tail]
         end
-        if (start = text.rindex("\e[")) && text[start..].match?(%r{\A\e\[[0-9;:?]*[ -/]*\z})
+        if (start = text.rindex("\e[")) && text[start..].match?(%r{\A\e\[[0-?]*[ -/]*\z})
           tail = text[start..]
           if tail.bytesize > MAX_PENDING_CONTROL_BYTES
             @discarding_control = :csi
@@ -345,7 +475,9 @@ module Shellfie
           end
           return [text[0...start], tail]
         end
-        return [text[0...-1], +"\e"] if text.end_with?("\e")
+        if (start = text.rindex(%r{\e[ -/]*\z})) && text.length - start <= 8
+          return [text[0...start], text[start..]]
+        end
 
         [text, +'']
       end
@@ -377,45 +509,40 @@ module Shellfie
         @cells[0..last]
       end
 
-      def styled_cell(cell, text = cell&.text || ' ')
-        return text unless cell
+      def styled_text(style, text)
+        return text unless style
 
-        codes = style_codes(cell)
-        return text if codes.empty?
-
-        "\e[#{codes.join(';')}m#{text}\e[0m"
+        codes = style_codes(style)
+        text = "\e[#{codes.join(';')}m#{text}\e[0m" unless codes.empty?
+        style.link ? "\e]8;;#{style.link}\e\\#{text}\e]8;;\e\\" : text
       end
 
-      def style_codes(cell)
+      def style_codes(style)
         codes = []
-        codes << 1 if cell.bold
-        codes << 2 if cell.dim
-        codes << 3 if cell.italic
-        if cell.underline
-          underline_code = { double: 21, curly: '4:3', dotted: '4:4', dashed: '4:5' }.fetch(cell.underline_style, 4)
+        codes << 1 if style.bold
+        codes << 2 if style.dim
+        codes << 3 if style.italic
+        if style.underline
+          underline_code = { double: 21, curly: '4:3', dotted: '4:4', dashed: '4:5' }.fetch(style.underline_style, 4)
           codes << underline_code
         end
-        codes.concat(color_codes(cell.underline_color, 58)) if cell.underline_color
-        codes << 5 if cell.blink
-        codes << 8 if cell.conceal
-        codes << 7 if cell.reverse
-        codes << 9 if cell.strikethrough
-        codes << 53 if cell.overline
-        codes.concat(color_codes(cell.foreground, 38)) if cell.foreground
-        codes.concat(color_codes(cell.background, 48)) if cell.background
+        codes.concat(color_codes(style.underline_color, 58)) if style.underline_color
+        codes << 5 if style.blink
+        codes << 8 if style.conceal
+        codes << 7 if style.reverse
+        codes << 9 if style.strikethrough
+        codes << 53 if style.overline
+        codes.concat(color_codes(style.foreground, 38)) if style.foreground
+        codes.concat(color_codes(style.background, 48)) if style.background
         codes
       end
 
-      def style_key(cell)
-        return nil unless cell
-
-        [cell.foreground, cell.background, cell.bold, cell.italic, cell.underline, cell.underline_style,
-         cell.underline_color, cell.dim, cell.reverse, cell.strikethrough, cell.overline, cell.blink, cell.conceal]
-      end
-
       def color_codes(color, prefix)
-        standard = prefix == 38 ? ANSIColors::COLORS.key(color) : ANSIColors::BG_COLORS.key(color)
-        return [standard] if standard
+        if color.is_a?(Symbol)
+          return [58, 5, ANSIColors.standard_colors.index(color)] if prefix == 58
+
+          return [(prefix == 38 ? ANSIColors::COLORS : ANSIColors::BG_COLORS).key(color)]
+        end
         return [] unless color.match?(/\A#[0-9a-fA-F]{6}\z/)
 
         [prefix, 2, color[1, 2].to_i(16), color[3, 2].to_i(16), color[5, 2].to_i(16)]

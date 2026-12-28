@@ -6,7 +6,8 @@ module Shellfie
   module Terminal
     module TextMetrics
       UNICODE_VERSION = RbConfig::CONFIG['UNICODE_VERSION'] || 'unknown'
-      WIDTH_TABLE_VERSION = '1'
+      WIDTH_TABLE_VERSION = '2'
+      EMOJI_PRESENTATION = /[\p{Emoji_Presentation}&&[^\u{1f1e6}-\u{1f1ff}]]/
       AMBIGUOUS_RANGES = [
         0x00a1..0x00a1, 0x00a4..0x00a4, 0x00a7..0x00a8, 0x00aa..0x00aa, 0x00ad..0x00ae,
         0x00b0..0x00b4, 0x00b6..0x00ba, 0x00bc..0x00bf, 0x00c6..0x00c6, 0x00d0..0x00d0,
@@ -41,12 +42,19 @@ module Shellfie
     module_function
 
       def graphemes(text)
-        string = text.to_s.dup
-        string.force_encoding(Encoding::UTF_8)
-        string.scrub.scan(/\X/)
+        string = text.to_s
+        return string.chars if string.ascii_only? && !string.include?("\r\n")
+
+        utf8(string).scan(/\X/)
+      end
+
+      def utf8(text)
+        text.dup.force_encoding(Encoding::UTF_8).scrub
       end
 
       def cell_width(text, ambiguous_width: 1)
+        return text.count(' -~') if text.is_a?(String) && text.ascii_only?
+
         graphemes(text).sum { |grapheme| grapheme_width(grapheme, ambiguous_width: ambiguous_width) }
       end
 
@@ -116,6 +124,8 @@ module Shellfie
       end
 
       def grapheme_width(grapheme, ambiguous_width: 1)
+        return grapheme.match?(/[ -~]/) ? 1 : 0 if grapheme.ascii_only?
+
         codepoints = grapheme.codepoints
         return 0 if codepoints.empty? || codepoints.all? { |codepoint| combining?(codepoint) }
         return 2 if grapheme.include?("\u200d") || grapheme.include?("\ufe0f") || grapheme.include?("\u20e3") ||
@@ -139,20 +149,23 @@ module Shellfie
       def wide?(codepoint)
         (0x1100..0x115f).cover?(codepoint) ||
           (0x2329..0x232a).cover?(codepoint) ||
-          (0x2e80..0xa4cf).cover?(codepoint) ||
+          ((0x2e80..0xa4cf).cover?(codepoint) && codepoint != 0x303f) ||
+          (0xa960..0xa97c).cover?(codepoint) ||
           (0xac00..0xd7a3).cover?(codepoint) ||
           (0xf900..0xfaff).cover?(codepoint) ||
           (0xfe10..0xfe19).cover?(codepoint) ||
           (0xfe30..0xfe6f).cover?(codepoint) ||
           (0xff00..0xff60).cover?(codepoint) ||
           (0xffe0..0xffe6).cover?(codepoint) ||
-          (0x1f300..0x1faff).cover?(codepoint)
+          (0x1b000..0x1b2ff).cover?(codepoint) ||
+          (0x1f200..0x1f265).cover?(codepoint) ||
+          (0x20000..0x3fffd).cover?(codepoint) ||
+          (codepoint >= 0x231a && codepoint.chr(Encoding::UTF_8).match?(EMOJI_PRESENTATION))
       end
 
       def ambiguous?(codepoint)
-        return false if codepoint < 0x00a1
-
-        AMBIGUOUS_RANGES.any? { |range| range.cover?(codepoint) }
+        range = AMBIGUOUS_RANGES.bsearch { |candidate| candidate.end >= codepoint }
+        !range.nil? && range.cover?(codepoint)
       end
     end
   end
