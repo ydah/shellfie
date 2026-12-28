@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get install -y imagemagick || { sudo apt-get update && sudo apt-get install -y imagemagick; }
+          sudo apt-get install -y --no-install-recommends imagemagick fonts-dejavu-core || { sudo apt-get update && sudo apt-get install -y --no-install-recommends imagemagick fonts-dejavu-core; }
       - name: Install ImageMagick (macOS)
         if: runner.os == 'macOS'
         run: brew install imagemagick
@@ -60,6 +60,10 @@ jobs:
       - name: Smoke test CLI rendering
         shell: bash
         run: |
+          bundle exec ruby -Ilib exe/shellfie generate examples/animation.yml -o tmp/ci/animation.gif --animate --no-shadow --force &
+          animation=$!
+          bundle exec ruby -Ilib -rshellfie -e "(Dir['examples/*.yml'] - ['examples/animation.yml', 'examples/session.yml']).map { |path| Thread.new { config = Shellfie.parse(path); format = config.animated? ? 'gif' : 'png'; Shellfie.render(config, output: File.join('tmp/ci/examples', File.basename(path, '.yml') + '.' + format), animate: config.animated?, shadow: false, format: format) } }.each(&:join)" &
+          examples=$!
           bundle exec ruby -Ilib exe/shellfie doctor
           bundle exec ruby -Ilib exe/shellfie validate examples/simple.yml
           bundle exec ruby -Ilib exe/shellfie inspect examples/simple.yml
@@ -71,10 +75,8 @@ jobs:
           bundle exec ruby -Ilib exe/shellfie generate examples/simple.yml -o tmp/ci/simple.svg --format svg --no-shadow --force
           bundle exec ruby -Ilib exe/shellfie generate examples/simple.yml -o tmp/ci/simple.svg --format svg --no-shadow --check
           bundle exec ruby -Ilib exe/shf version
-          bundle exec ruby -Ilib exe/shellfie generate examples/animation.yml -o tmp/ci/animation.gif --animate --no-shadow --force &
-          animation=$!
-          bundle exec ruby -Ilib -rshellfie -e "(Dir['examples/*.yml'] - ['examples/animation.yml', 'examples/session.yml']).map { |path| Thread.new { config = Shellfie.parse(path); format = config.animated? ? 'gif' : 'png'; Shellfie.render(config, output: File.join('tmp/ci/examples', File.basename(path, '.yml') + '.' + format), animate: config.animated?, shadow: false, format: format) } }.each(&:join)"
           wait "$animation"
+          wait "$examples"
           gem build shellfie.gemspec
           gem install mini_magick --no-document
           ruby -e "exec Gem.ruby, '-S', 'gem', 'install', '--local', Dir['shellfie-*.gem'].fetch(0), '--no-document', '--ignore-dependencies'"
@@ -91,7 +93,7 @@ jobs:
       - name: Install media tools
         run: |
           sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get install -y imagemagick ffmpeg || { sudo apt-get update && sudo apt-get install -y imagemagick ffmpeg; }
+          sudo apt-get install -y --no-install-recommends imagemagick ffmpeg fonts-dejavu-core || { sudo apt-get update && sudo apt-get install -y --no-install-recommends imagemagick ffmpeg fonts-dejavu-core; }
       - name: Generate and decode animated formats
         run: |
           xargs -P 4 -L 1 bundle exec ruby -Ilib exe/shellfie generate examples/animation.yml --force --quiet -o <<'OUTPUTS'
