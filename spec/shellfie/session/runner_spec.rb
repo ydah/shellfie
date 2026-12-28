@@ -418,5 +418,337 @@ unless Gem.win_platform?
       expect { runner.send(:regex_match, pattern, 'input') }
         .to raise_error(Shellfie::ExecutionError, /Regular expression/)
     end
+
+    def session_config(steps = [], path: nil, **options)
+      terminal = { shell: '/bin/sh', columns: 80, rows: 10, timeout: 5 }.merge(options.delete(:terminal) || {})
+      Shellfie::Session::Config.new({ version: 2, terminal: terminal, steps: steps, **options }, path: path)
+    end
+
+    def run_session(steps, **options)
+      described_class.new(session_config(steps, **options)).run
+    end
+
+    # A runner that reads from +output+ instead of a shell.
+    def offline_runner(output = '', **options)
+      described_class.new(session_config([], **options)).tap do |runner|
+        runner.send(:prepare_terminal_buffer)
+        { :@live_screen => runner.send(:new_terminal_screen), :@recorded_offset => 0, :@prompt_wait_offset => 0,
+          :@prompt_marker => 'marker', :@started_at => Process.clock_gettime(Process::CLOCK_MONOTONIC),
+          :@session => Shellfie::Session::Recording.new(columns: 80, rows: 10) }
+          .each { |name, value| runner.instance_variable_set(name, value) }
+        runner.send(:append_terminal_chunk, output)
+      end
+    end
+
+    def elapsed
+      started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      yield
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+    end
+
+    it 'stops a session that exceeds its total timeout' do
+      expect { run_session([{ sleep: '10s' }], terminal: { total_timeout: '500ms' }) }
+        .to raise_error(Shellfie::ExecutionError, 'Session exceeded total timeout of 0.5s')
+    end
+
+    it 'reports missing shells, PTY support, and directories before running anything' do
+      expect { run_session([], terminal: { shell: '/missing/sh' }) }
+        .to raise_error(Shellfie::DependencyError, 'Shell not found: /missing/sh')
+      expect { run_session([], terminal: { cwd: '/missing/directory' }) }
+        .to raise_error(Shellfie::FileSystemError, 'Working directory not found: /missing/directory')
+      expect { run_session([{ run: 'true', cwd: '/missing/step' }]) }
+        .to raise_error(Shellfie::FileSystemError, 'Working directory not found: /missing/step')
+      hide_const('PTY')
+      expect { run_session([]) }.to raise_error(Shellfie::DependencyError, /PTY is not available/)
+    end
+
+    it 'hides the environment of the calling process from the shell' do
+      ENV['SHELLFIE_SPEC_VALUE'] = 'leaked'
+
+      screen = run_session([{ run: 'env', visibility: 'visible' }], terminal: { rows: 40 }).screen.to_s
+      expect(screen).to include('TERM=xterm-256color')
+      expect(screen).not_to include('leaked')
+    ensure
+      ENV.delete('SHELLFIE_SPEC_VALUE')
+    end
+
+    it 'records asynchronous commands and hides synchronous ones by default' do
+      session = run_session([{ run: 'sleep 0.3; echo late', async: true }, { wait: { line: '\Alate\z' } },
+                             { run: 'echo quiet' }, { wait: { exit: true } }])
+
+      expect(session.screen.lines).to include('late')
+      expect(session.screen.to_s).not_to include('quiet')
+    end
+
+    it 'records steps between hide and show as hidden' do
+      steps = ['hide', { run: 'echo first', visibility: 'visible' }, 'show', { run: 'echo second', visibility: 'visible' }]
+
+      session = run_session(steps)
+      expect(session.events.map { |event| event[:visible] }).to eq([false, true])
+      expect(session.screen.to_s).to include('second')
+      expect(session.screen.to_s).not_to include('first')
+    end
+
+    it 'collects the exit status after the last of several delayed enter keys' do
+      session = run_session([{ type: 'false', speed: '1000cps' }, { key: 'enter', count: 2, delay: '20ms' },
+                             { type: '(exit 3)', speed: '1000cps' }, { key: 'enter', delay: '20ms' }])
+
+      expect(session.events.map { |event| event[:delay].round(3) }).to eq([0.005, 0.02, 0.1, 0.008, 0.1])
+      expect(session.exit_status).to eq(3)
+    end
+
+    it 'removes the private home directory when the session ends' do
+      runner = described_class.new(session_config([{ run: 'touch "$HOME/file"' }]))
+      runner.run
+
+      expect(runner.instance_variable_get(:@session_home)).to match(/shellfie-home/)
+      expect(File).not_to exist(runner.instance_variable_get(:@session_home))
+    end
+
+    it 'fails when an expectation does not hold' do
+      Dir.mktmpdir do |dir|
+        limit = described_class::MAX_GOLDEN_BYTES
+        { 'other.txt' => "other\n", 'full.txt' => 'x' * limit, 'large.txt' => 'x' * (limit + 1) }
+          .each { |name, content| File.write(File.join(dir, name), content) }
+        runner = offline_runner(path: File.join(dir, 'session.yml'))
+        runner.instance_variable_get(:@session).record("ready\r\ndone", status: 1)
+
+        [
+          [{ screen_contains: 'missing' }, 'Expected screen to contain "missing"'],
+          ['missing', 'Expected screen to contain "missing"'],
+          [{ screen: '^missing' }, 'Expected screen to match "^missing"'],
+          [{ line: '\Aready\ndone' }, /Expected a line to match/],
+          [{ exit_status: 0 }, 'Expected exit status 0, got 1'],
+          [{ golden: 'other.txt' }, 'Text golden mismatch: other.txt'],
+          [{ golden: 'full.txt' }, 'Text golden mismatch: full.txt'],
+          [{ golden: 'large.txt' }, /Text golden is too large/],
+          [{ golden: 'missing.txt' }, 'Text golden not found: missing.txt'],
+          [{ cursor_row: 0 }, 'Expected cursor row 0, got 1'],
+          [{ cursor_column: 5 }, 'Expected cursor column 5, got 4'],
+          [{ elapsed_over: '60s' }, /\AExpected elapsed time over 60s, got \d\.\d{1,3}s\z/],
+          [{ elapsed_under: '0ms' }, /\AExpected elapsed time under 0ms, got \d\.\d{1,3}s\z/],
+          [{ screen: '(' }, /Invalid expect pattern/]
+        ].each do |condition, message|
+          expect { runner.send(:expect_condition, condition) }.to raise_error(Shellfie::Error, message), condition.inspect
+        end
+      end
+    end
+
+    it 'accepts expectations that hold' do
+      runner = offline_runner
+      runner.instance_variable_get(:@session).record("ready\r\ndone", status: 1)
+
+      ['done', { screen_contains: 'ready' }, { screen: 'ready\ndone' }, { line: '\Adone\z' }, { exit_status: 1 },
+       { cursor_row: 1, cursor_column: 4 }, { elapsed_over: '0ms' }, { elapsed_under: '60s' }].each do |condition|
+        expect { runner.send(:expect_condition, condition) }.not_to raise_error
+      end
+    end
+
+    it 'waits for screens and lines and reports conditions that never hold' do
+      runner = offline_runner("ready\r\ndone")
+
+      expect(runner.send(:wait_condition, 'ready\ndone', timeout: 1)).to be_truthy
+      expect(runner.send(:wait_condition, { line: '\Adone\z' }, timeout: 1)).to be_truthy
+      expect { runner.send(:wait_condition, { line: 'ready\ndone' }, timeout: '50ms') }
+        .to raise_error(Shellfie::ExecutionError, /Timed out after 0.05s waiting for/)
+      expect { runner.send(:wait_condition, { screen: 'missing', timeout: '30ms' }, timeout: 5) }
+        .to raise_error(Shellfie::ExecutionError, /Timed out after 0.03s/)
+      expect { runner.send(:wait_condition, { timeout: '1s' }, timeout: 1) }
+        .to raise_error(Shellfie::ValidationError, 'wait requires screen or line')
+      expect { runner.send(:wait_condition, '(', timeout: 1) }
+        .to raise_error(Shellfie::ValidationError, /Invalid wait pattern/)
+    end
+
+    it 'waits until the screen stops changing' do
+      runner = offline_runner('ready')
+      expect(elapsed { runner.send(:wait_for_stable, 0.1, timeout: 5) }).to be_between(0.1, 3)
+
+      writer = Thread.new { 5.times { |index| sleep(0.05) && runner.send(:append_terminal_chunk, index.to_s) } }
+      runner.send(:wait_for_stable, 0.5, timeout: 10)
+      expect(runner.send(:live_screen_text)).to eq('ready01234')
+      writer.join
+
+      busy = Thread.new { loop { sleep(0.01) && runner.send(:append_terminal_chunk, "\e[H#{rand}") } }
+      expect { runner.send(:wait_for_stable, 1, timeout: 0.3) }
+        .to raise_error(Shellfie::ExecutionError, 'Timed out after 0.3s waiting for a stable screen')
+    ensure
+      busy&.kill
+    end
+
+    it 'waits for the first prompt only in shells that print the marker' do
+      runner = offline_runner(terminal: { shell: '/usr/bin/fish', timeout: 3 })
+      expect(elapsed { runner.send(:wait_for_first_prompt) }).to be < 1
+
+      runner = offline_runner(terminal: { shell: '/bin/bash', timeout: '200ms' })
+      expect(elapsed { runner.send(:wait_for_first_prompt) }).to be_between(0.2, 2)
+    end
+
+    it 'stops reading when the output grows too large' do
+      stub_const("#{described_class}::MAX_OUTPUT_BYTES", 10)
+      runner = offline_runner('123456')
+
+      runner.send(:append_terminal_chunk, '7890')
+      expect { runner.send(:raise_reader_error) }.not_to raise_error
+      runner.send(:append_terminal_chunk, '1')
+      expect { runner.send(:raise_reader_error) }.to raise_error(Shellfie::ResourceLimitError, /exceeded 10 bytes/)
+      expect { runner.send(:wait_for_quiet, 0.01) }.to raise_error(Shellfie::ResourceLimitError)
+      expect { runner.send(:wait_for_stable, 0.01, timeout: 1) }.to raise_error(Shellfie::ResourceLimitError)
+    end
+
+    it 'records pending output once before captures and visibility changes' do
+      runner = offline_runner('first')
+      session = runner.instance_variable_get(:@session)
+
+      runner.send(:capture, 'shot')
+      runner.send(:change_visibility, false)
+      runner.send(:append_terminal_chunk, 'second')
+      runner.send(:change_visibility, true)
+      expect(session.events.map { |event| event.values_at(:text, :visible) }).to eq([['first', true], ['', false]])
+      expect(session.captures).to have_key('shot')
+    end
+
+    it 'keeps only an unfinished UTF-8 character for the next chunk' do
+      runner = offline_runner
+      { 'é' => 1, '界' => 2, '👍' => 3 }.each do |character, pending|
+        (1..pending).each do |size|
+          expect(runner.send(:decode_terminal_bytes, "a#{character.byteslice(0, size)}")).to eq('a')
+          expect(runner.send(:decode_terminal_bytes, "#{character.byteslice(size..)}b")).to eq("#{character}b")
+        end
+      end
+      ["\x80", "\xc1", "\xf5", "\xe7\x95\x8c", "\xc3a", "\xff"].each do |bytes|
+        expect(runner.send(:decode_terminal_bytes, bytes)).to eq(bytes.dup.force_encoding('UTF-8').scrub), bytes.inspect
+      end
+      runner.send(:decode_terminal_bytes, "\xe7")
+      expect(runner.send(:decode_terminal_bytes, '', final: true)).to eq("\ufffd")
+    end
+
+    it 'encodes every supported key' do
+      runner = offline_runner
+      { 'Enter' => "\r", 'a' => 'a', 'shift-a' => 'A', 'ctrl-a' => "\x01", 'ctrl-alt-a' => "\e\x01", 'meta-x' => "\ex",
+        'shift-up' => "\e[1;2A", 'alt-down' => "\e[1;3B", 'ctrl-right' => "\e[1;5C", 'meta-left' => "\e[1;9D",
+        'ctrl-home' => "\e[1;5H", 'shift-alt-ctrl-meta-end' => "\e[1;16F", 'shift-insert' => "\e[2;2~",
+        'ctrl-delete' => "\e[3;5~", 'alt-pageup' => "\e[5;3~", 'meta-pagedown' => "\e[6;9~", 'shift-tab' => "\e[Z" }
+        .each { |name, sequence| expect(runner.send(:fetch_key_sequence, name)).to eq(sequence), name }
+      %w[super-x super-up ctrl-enter f13 hyper].each do |name|
+        expect { runner.send(:fetch_key_sequence, name) }.to raise_error(Shellfie::ValidationError, "Unsupported key: #{name}")
+      end
+    end
+
+    it 'starts each shell without its startup files' do
+      runner = offline_runner
+      { '/bin/bash' => %w[--noprofile --norc -i], 'zsh' => %w[-f -i], 'fish' => %w[--no-config -i],
+        'pwsh' => %w[-NoLogo -NoProfile -NoExit], 'powershell' => %w[-NoLogo -NoProfile -NoExit], 'cmd.exe' => %w[/Q /K],
+        'nu' => %w[--no-config-file], '/bin/sh' => %w[-i] }
+        .each { |shell, arguments| expect(runner.send(:shell_arguments, shell)).to eq(arguments), shell }
+    end
+
+    it 'converts durations and typing speeds' do
+      runner = offline_runner
+      { '1.5s' => 1.5, '250ms' => 0.25, 2 => 2.0, '9' * 32 => ('9' * 32).to_f }
+        .each { |value, seconds| expect(runner.send(:parse_duration, value)).to eq(seconds), value.to_s }
+      expect { runner.send(:parse_duration, 'soon') }.to raise_error(Shellfie::ValidationError, 'Invalid duration: soon')
+      expect { runner.send(:parse_duration, '9' * 33) }.to raise_error(Shellfie::ValidationError, 'Duration is too large')
+      expect(['20cps', '0.5cps', nil, '0cps'].map { |value| runner.send(:typing_delay, value) })
+        .to eq([0.05, 2.0, 1 / 30.0, 1 / 30.0])
+    end
+
+    it 'finds commands in the PATH of the session' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'tool'), '', perm: 0o755)
+        File.write(File.join(dir, 'data'), '', perm: 0o644)
+        Dir.mkdir(File.join(dir, 'folder'))
+        runner = offline_runner(terminal: { env: { 'PATH' => "/missing:#{dir}" } }, path: File.join(dir, 'session.yml'))
+
+        expect(%w[tool ./tool data ./data folder].map { |name| runner.send(:resolve_command, name) })
+          .to eq([File.join(dir, 'tool'), File.join(dir, 'tool'), nil, nil, nil])
+        expect(offline_runner.send(:resolve_command, 'sh')).to end_with('/sh')
+      end
+    end
+
+    it 'keeps directories inside the session root' do
+      Dir.mktmpdir do |dir|
+        %w[root root/inside root-sibling].each { |name| Dir.mkdir(File.join(dir, name)) }
+        check = lambda do |cwd, policy|
+          config = session_config([], terminal: { cwd: cwd, cwd_policy: policy }, path: File.join(dir, 'root', 'session.yml'))
+          described_class.new(config).send(:validate_working_directories)
+        end
+
+        expect { check.call('.', 'root') }.not_to raise_error
+        expect { check.call('inside', 'root') }.not_to raise_error
+        expect { check.call('../root-sibling', 'allow') }.not_to raise_error
+        expect { check.call('../root-sibling', 'root') }.to raise_error(Shellfie::FileSystemError, /escapes the session root/)
+      end
+    end
+
+    it 'limits the time spent on regular expressions' do
+      runner = offline_runner
+      expired = Process.clock_gettime(Process::CLOCK_MONOTONIC) - 1
+
+      expect(runner.send(:line_match, /x/, 'x', deadline: expired)).to be_nil
+      expect(runner.send(:line_match, /x/, 'x', deadline: expired + 60)).to be_truthy
+      expect { runner.send(:with_regexp_timeout, 0.0123) { sleep(1) } }
+        .to raise_error(Shellfie::ExecutionError, 'Regular expression exceeded 0.012s')
+    end
+
+    describe 'process cleanup' do
+      def start_process(script)
+        @process = Process.spawn('/bin/sh', '-c', script, pgroup: true)
+        offline_runner.tap { |runner| runner.instance_variable_set(:@pid, @process) }
+      end
+
+      def wait_until
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
+        sleep(0.01) until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        yield
+      end
+
+      after do
+        Process.kill('KILL', -@process) if @process
+        Process.wait(@process) if @process
+      rescue Errno::ESRCH, Errno::ECHILD, Errno::EPERM
+        nil
+      end
+
+      it 'reports whether a child has exited' do
+        runner = start_process('sleep 60')
+
+        expect(runner.send(:process_exists?, @process)).to be(true)
+        expect(runner.send(:process_group_exists?, @process)).to be(true)
+        expect(runner.send(:process_group_alive?)).to be(true)
+        expect(elapsed { expect(runner.send(:reap_child, 0.1)).to be(false) }).to be_between(0.1, 2)
+
+        Process.kill('TERM', -@process)
+        expect(runner.send(:reap_child, 5)).to be(true)
+        expect(runner.send(:reap_child, 0)).to be(true)
+        expect(runner.send(:process_exists?, @process)).to be(false)
+        expect(wait_until { !runner.send(:process_group_exists?, @process) }).to be(true)
+        expect(runner.send(:process_group_alive?)).to be(false)
+      end
+
+      it 'kills a child that ignores termination' do
+        runner = start_process("trap '' TERM; while :; do sleep 0.1; done")
+        sleep(0.2)
+
+        runner.send(:force_stop_child)
+        expect(runner.send(:process_exists?, @process)).to be(false)
+      end
+
+      it 'kills nested descendants that ignore termination' do
+        runner = start_process("(trap '' TERM; (sleep 61; :) & wait) & wait")
+        descendants = []
+        expect(wait_until { (descendants = runner.send(:descendant_pids)).size >= 3 }).to be(true)
+
+        runner.send(:terminate_descendants)
+        expect(descendants.select { |pid| runner.send(:process_exists?, pid) }).to eq([])
+      end
+
+      it 'kills job groups that ignore termination' do
+        runner = start_process("trap '' TERM; while :; do sleep 0.1; done")
+        sleep(0.2)
+
+        runner.send(:terminate_job_groups, [@process])
+        expect(runner.send(:reap_child, 5)).to be(true)
+      end
+    end
   end
 end

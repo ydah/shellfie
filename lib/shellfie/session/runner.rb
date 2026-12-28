@@ -23,6 +23,7 @@ module Shellfie
       MAX_OUTPUT_BYTES = 10 * 1_048_576
       REGEXP_TIMEOUT = 0.1
       MAX_GOLDEN_BYTES = 1_048_576
+      INCOMPLETE_UTF8 = /(?:[\xc2-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf4][\x80-\xbf]{0,2})\z/n
       KEYS = {
         'enter' => "\r", 'tab' => "\t", 'esc' => "\e", 'escape' => "\e",
         'up' => "\e[A", 'down' => "\e[B", 'right' => "\e[C", 'left' => "\e[D",
@@ -611,25 +612,7 @@ module Shellfie
       end
 
       def incomplete_utf8_suffix(bytes)
-        (bytes.bytesize - 1).downto([bytes.bytesize - 3, 0].max) do |index|
-          byte = bytes.getbyte(index)
-          next if byte.between?(0x80, 0xbf)
-
-          expected = if byte.between?(0xc2, 0xdf)
-                       2
-                     elsif byte.between?(0xe0, 0xef)
-                       3
-                     elsif byte.between?(0xf0, 0xf4)
-                       4
-                     end
-          suffix = bytes.byteslice(index..)
-          return suffix if expected && suffix.bytesize < expected && suffix.bytes.drop(1).all? do |part|
-            part.between?(0x80, 0xbf)
-          end
-
-          break
-        end
-        +''.b
+        bytes[INCOMPLETE_UTF8] || +''.b
       end
 
       def append_terminal_chunk(chunk)
@@ -774,10 +757,6 @@ module Shellfie
 
       def buffer_size
         @mutex.synchronize { @buffer.bytesize }
-      end
-
-      def buffer_snapshot
-        @mutex.synchronize { @buffer.dup }
       end
 
       def buffer_from(index)
