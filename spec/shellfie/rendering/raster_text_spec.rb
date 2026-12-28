@@ -125,7 +125,11 @@ RSpec.describe 'raster text and layers', :integration do
       drawn = config(text, window: { width: 200, padding: 12, exact_size: false }.merge(window), theme: 'ubuntu')
       expected = pixels(drawn, **options)
       # The second image takes its window from the cache.
-      2.times { expect(pixels(drawn, cache: cache, **options) == expected).to be(true), "#{window} #{transparent}" }
+      2.times do
+        difference = pixels(drawn, cache: cache, **options).flatten.zip(expected.flatten).map { |left, right| (left - right).abs }.max
+        # Storing the window with 8 bits per channel rounds gradients.
+        expect(difference).to be <= 1, "#{window} #{difference}"
+      end
     end
   ensure
     cache&.cleanup

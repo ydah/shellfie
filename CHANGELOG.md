@@ -42,6 +42,7 @@
 - Fix raster output failing for text with dotted or dashed underlines, and draw colored underlines without a trace of the text color.
 - Keep colors in headless images with a white or black background while they scroll.
 - Align the window buttons of the `ubuntu` theme in SVG and HTML with raster output, and shorten long titles there too.
+- Draw text with a monospace font on Windows for every theme, so that it stays on the cell grid.
 - Keep commands without a prompt in animations, and render animations whose delays are all zero as one frame.
 - Render again when a file changes while `watch` is rendering.
 - Report unknown `validate --format` values without a backtrace.

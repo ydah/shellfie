@@ -16,7 +16,9 @@ module Shellfie
         'Courier' => '/System/Library/Fonts/Courier.ttc',
         'Courier New' => '/System/Library/Fonts/Supplemental/Courier New.ttf',
         'DejaVu-Sans-Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
-        'DejaVu Sans Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
+        'DejaVu Sans Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+        'Cascadia Mono' => 'C:/Windows/Fonts/CascadiaMono.ttf',
+        'Consolas' => 'C:/Windows/Fonts/consola.ttf'
       }.freeze
       GLYPH_FALLBACK_FILES = [
         '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc',
@@ -81,6 +83,7 @@ module Shellfie
         candidates << font_config[:emoji_family]
         candidates << 'Menlo'
         candidates << 'DejaVu-Sans-Mono'
+        candidates << 'Consolas'
         candidates << 'Courier'
 
         candidates.compact.flat_map { |candidate| font_candidates(candidate.to_s) }

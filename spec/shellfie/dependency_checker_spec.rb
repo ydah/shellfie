@@ -34,7 +34,7 @@ RSpec.describe Shellfie::DependencyChecker do
       Dir.mktmpdir do |dir|
         @directory = dir
         ENV['PATH'] = [File.join(dir, 'first'), File.join(dir, 'second')].join(File::PATH_SEPARATOR)
-        example.run
+        Dir.chdir(dir) { example.run }
       end
     ensure
       ENV['PATH'] = path

@@ -153,6 +153,24 @@ RSpec.describe Shellfie::Animation::Generator do
     expect(io.string).to include('shellfie-frames 0.02s')
   end
 
+  it 'fits frames into ticks of 10 milliseconds' do
+    # Delays in milliseconds and the playback speed => ticks and the index of the frame shown for them.
+    {
+      [[20, 5], 1] => [[2, 0], [1, 1]],
+      [[4, 36], 1] => [[1, 0], [3, 1]],
+      [[33, 33, 34], 1] => [[3, 0], [4, 1], [3, 2]],
+      [[20, 20], 2] => [[1, 0], [1, 1]],
+      [[4, 4, 4, 8], 1] => [[1, 2], [1, 3]],
+      [[30, 1, 1, 1, 1], 1] => [[2, 0], [1, 4]],
+      [[60, 2, 2, 2, 2], 2] => [[2, 0], [1, 4]],
+      [[1, 1], 1] => [[1, 1]]
+    }.each do |(delays, speed), expected|
+      images = delays.each_with_index.map { |delay, index| { path: index, delay: delay } }
+      entries = described_class.new(config([10], animation: { playback_speed: speed })).send(:animation_entries, images)
+      expect(entries.map { |ticks, image| [ticks, image[:path]] }).to eq(expected), "#{delays} at #{speed}"
+    end
+  end
+
   it 'encodes GIF timing and loops and keeps every frame of slow animations' do
     skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
 

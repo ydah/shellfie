@@ -29,7 +29,7 @@ RSpec.describe Shellfie::Rendering::FontResolver do
 
   it 'prefers configured families, then common monospace fonts' do
     config = { family: 'Mine', italic_family: 'Mine Slanted', fallback_family: 'Other', emoji_family: 'Emoji' }
-    order = ['Mine', 'Other', 'Emoji', 'Menlo', 'DejaVu-Sans-Mono', 'Courier']
+    order = ['Mine', 'Other', 'Emoji', 'Menlo', 'DejaVu-Sans-Mono', 'Consolas', 'Courier']
 
     order.each_index do |index|
       @installed = order.drop(index).to_h { |name| [name, nil] }
