@@ -138,6 +138,17 @@ RSpec.describe Shellfie::Session::Cassette do
     expect(times.call(session.asciicast(playback_speed: 2)).last).to be_within(0.01).of(times.call(session.asciicast).last / 2)
   end
 
+  it 'renders blank rows of the screen' do
+    session = Shellfie::Session::Recording.new(columns: 20, rows: 4)
+    session.record("a\r\n\r\nb")
+
+    [false, true].each do |animated|
+      config = session.render_config(theme: 'macos', animated: animated)
+      config = Shellfie::Config.new(lines: Shellfie::Animation::FrameBuilder.new(config).build.last[:lines]) if animated
+      expect(Shellfie::Renderer.new(config).layout[:lines].map { |line| line[:segments].map(&:text) }).to eq([['a'], [], ['b']])
+    end
+  end
+
   it 'captures screens that can only be rendered as still images' do
     session = Shellfie::Session::Recording.new(columns: 20, rows: 2)
     session.record('first')

@@ -115,7 +115,7 @@ module Shellfie
       end
 
       def append_segment_text(segments, source_segment, char)
-        if segments.last && segment_style_key(segments.last) == segment_style_key(source_segment)
+        if segments.last&.same_style?(source_segment)
           segments.last.text << char
         else
           segments << copy_segment(source_segment, char)
@@ -124,25 +124,6 @@ module Shellfie
 
       def copy_segment(segment, text)
         Segment.copy(segment, text)
-      end
-
-      def segment_style_key(segment)
-        [
-          segment.foreground,
-          segment.background,
-          segment.bold,
-          segment.italic,
-          segment.underline,
-          segment.underline_style,
-          segment.underline_color,
-          segment.dim,
-          segment.reverse,
-          segment.strikethrough,
-          segment.overline,
-          segment.blink,
-          segment.conceal,
-          segment.link
-        ]
       end
 
       def ambiguous_width

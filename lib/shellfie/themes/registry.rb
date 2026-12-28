@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative 'base'
-require_relative 'configured'
 require_relative 'macos'
 require_relative 'ubuntu'
 require_relative 'windows_terminal'
@@ -189,15 +188,14 @@ module Shellfie
           base_theme = fetch_window_theme(base_name).new
           colors = color_scheme(config.color_scheme).merge(config.colors)
 
-          theme = Configured.new(
+          theme = Data.from_theme(
             base_theme,
             name: config.theme,
             colors: colors,
             window_decoration: config.window_decoration,
             font: font_overrides(config)
           )
-          theme_data = Data.from_theme(theme, name: config.theme)
-          config.headless ? HeadlessRegistry.apply(theme_data) : theme_data
+          config.headless ? HeadlessRegistry.apply(theme) : theme
         end
 
         def valid_theme?(name)

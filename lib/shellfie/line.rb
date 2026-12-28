@@ -16,6 +16,11 @@ module Shellfie
       freeze
     end
 
+    # An empty output is a blank line.
+    def output_lines
+      output.to_s.empty? ? [''] : output.to_s.split("\n", -1)
+    end
+
     def to_h
       {
         prompt: prompt,

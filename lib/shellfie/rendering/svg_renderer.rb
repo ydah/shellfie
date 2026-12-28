@@ -2,10 +2,13 @@
 
 require 'cgi/escape'
 require_relative '../terminal/text_metrics'
+require_relative 'title_layout'
 
 module Shellfie
   module Rendering
     class SVGRenderer
+      include TitleLayout
+
       def initialize(config:, theme:)
         @config = config
         @theme = theme
@@ -152,7 +155,7 @@ module Shellfie
         size = theme.window_decoration[:button_size] * scale
         spacing = (theme.window_decoration[:button_spacing] + theme.window_decoration[:button_size]) * scale
         y = geometry[:margin] + (geometry[:scaled_title_bar] / 2)
-        start_x = theme.buttons_position == :left ? geometry[:margin] + (16 * scale) : geometry[:margin] + geometry[:scaled_width] - (16 * scale) - (size * 2) - (spacing * 2)
+        start_x = theme.buttons_position == :left ? geometry[:margin] + (16 * scale) : geometry[:margin] + geometry[:scaled_width] - (16 * scale) - (size / 2) - (spacing * 2)
         theme.button_colors.each_with_index.map do |color, index|
           %(<circle cx="#{start_x + (index * spacing)}" cy="#{y}" r="#{size / 2.0}" fill="#{escape(color)}" stroke="rgba(0,0,0,0.18)"/>)
         end.join("\n")
@@ -174,19 +177,13 @@ module Shellfie
 
       def title(geometry)
         font_size = geometry[:scaled_font_size]
-        text = escape(config.title)
-        x = geometry[:margin] + (geometry[:scaled_width] / 2)
         y = geometry[:margin] + (geometry[:scaled_title_bar] / 2) + (font_size * 0.35)
-        anchor = 'middle'
-        if theme.title_alignment == :left
-          x = geometry[:margin] + (16 * geometry[:scale])
-          anchor = 'start'
-        elsif theme.title_alignment == :right
-          x = geometry[:margin] + geometry[:scaled_width] - (16 * geometry[:scale])
-          anchor = 'end'
+        text, left, width = title_layout(geometry)
+        anchor, x = { left: ['start', left], right: ['end', left + width] }.fetch(theme.title_alignment) do
+          ['middle', left + (width / 2)]
         end
         %(<text x="#{x}" y="#{y}" text-anchor="#{anchor}" #{font_attributes(geometry[:font_config],
-                                                                            font_size)} fill="#{escape(theme.colors[:title_text])}">#{text}</text>)
+                                                                            font_size)} fill="#{escape(theme.colors[:title_text])}">#{escape(text)}</text>)
       end
 
       def content(geometry)

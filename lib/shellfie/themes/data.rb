@@ -6,8 +6,8 @@ module Shellfie
       attr_reader :name, :colors, :window_decoration, :button_colors, :buttons_position, :button_style, :font,
                   :title_alignment
 
-      def self.from_theme(theme, name:, colors: {}, window_decoration: {}, font: {}, headless: false)
-        data = new(
+      def self.from_theme(theme, name:, colors: {}, window_decoration: {}, font: {})
+        new(
           name: name,
           colors: theme.colors.merge(colors || {}),
           window_decoration: deep_merge(theme.window_decoration, window_decoration || {}),
@@ -17,7 +17,6 @@ module Shellfie
           font: theme.font.merge(font || {}),
           title_alignment: theme.title_alignment
         )
-        headless ? data.headless_variant : data
       end
 
       def self.deep_merge(base, overrides)
@@ -43,25 +42,6 @@ module Shellfie
         return name if name.is_a?(String) && name.start_with?('#')
 
         colors[name.to_sym] || colors[:foreground]
-      end
-
-      def headless_variant
-        self.class.new(
-          name: name,
-          colors: colors,
-          window_decoration: self.class.deep_merge(
-            window_decoration,
-            title_bar_height: 0,
-            corner_radius: 0,
-            button_size: 0,
-            button_spacing: 0
-          ),
-          button_colors: [],
-          buttons_position: :left,
-          button_style: :none,
-          font: font,
-          title_alignment: :left
-        )
       end
 
     private

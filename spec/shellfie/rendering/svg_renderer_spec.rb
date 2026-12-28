@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'SVG output' do
-  let(:colors) do
+  let(:palette) do
     { background: '#000001', foreground: '#000002', red: '#000003', blue: '#000004', selection: '#000005',
       title_bar: '#000006', title_text: '#000007' }
   end
@@ -83,10 +83,103 @@ RSpec.describe 'SVG output' do
     expect(render(output: 'x', window: { exact_size: false })).not_to include('shadow"')
   end
 
-  def render(scale: 1, shadow: false, transparent: false, headless: false, window: {}, **line)
+  it 'draws the window, title bar, and content area at every scale' do
+    [1, 2].each do |scale|
+      svg = render(output: 'x', scale: scale, window: { margin: 5, opacity: 0.5 }, colors: { border: '#000008', title_bar_border: '#000009' })
+      left, right, top = [5, 405, 33].map { |value| value * scale }
+      window = attributes(svg[%r{<rect (x="#{left}" y="#{left}"[^>]*)/>}, 1])
+
+      expect(window).to eq('x' => left, 'y' => left, 'width' => 400 * scale, 'height' => 108 * scale, 'rx' => 10 * scale,
+                           'fill' => '#000001', 'fill-opacity' => 0.5, 'stroke' => '#000008')
+      radius = 10 * scale
+      expect(svg).to include(
+        "<path d=\"M #{left + radius} #{left} H #{right - radius} Q #{right} #{left} #{right} #{left + radius} V #{top} " \
+        "H #{left} V #{left + radius} Q #{left} #{left} #{left + radius} #{left} Z\" fill=\"#000006\"/>"
+      )
+      expect(svg).to include(%(<line x1="#{left}" y1="#{top}" x2="#{right}" y2="#{top}" stroke="#000009"/>))
+      expect(attributes(svg[%r{<clipPath id="content-clip"><rect ([^>]*)/>}, 1]))
+        .to eq('x' => 35 * scale, 'y' => 63 * scale, 'width' => 340 * scale, 'height' => 20 * scale)
+    end
+  end
+
+  it 'draws window buttons of every theme inside the title bar' do
+    ubuntu = render(output: 'x', theme: 'ubuntu', window: { margin: 5 }, scale: 2)
+    expect(ubuntu.scan(/<circle ([^>]*)>/).map { |(circle)| attributes(circle).values_at('cx', 'cy', 'r', 'fill') })
+      .to eq([[684, 46, 14, '#f46067'], [724, 46, 14, '#f5bf55'], [764, 46, 14, '#5fc454']])
+
+    windows = render(output: 'x', theme: 'windows', window: { margin: 5 })
+    expect(windows).to include(
+      '<line x1="285" y1="21" x2="295" y2="21" stroke="#000007"/>',
+      '<rect x="331.0" y="16" width="10" height="10" fill="none" stroke="#000007"/>',
+      '<path d="M 377.0 16 L 387.0 26 M 387.0 16 L 377.0 26" stroke="#000007"/>'
+    )
+    expect(text(windows, 'Title &amp; more')).to include('x' => 17, 'text-anchor' => 'start')
+  end
+
+  it 'shortens titles that would run into the buttons' do
+    title = 'word ' * 30
+    { 'macos' => [50, 'middle'], 'ubuntu' => [53, 'middle'], 'windows' => [39, 'start'] }.each do |theme, (cells, anchor)|
+      shown = render(output: 'x', theme: theme, title: title)[%r{text-anchor="#{anchor}"[^>]*>([^<]*)</text>}, 1]
+      expect(shown).to eq("#{title[0, cells - 3]}..."), "#{theme}: #{shown.inspect}"
+    end
+    expect(render(output: 'x', title: title, window: { width: 120, padding: 0 })).to match(/text-anchor="middle"[^>]*>w\.\.\.</)
+    expect(render(output: 'x', title: title, theme: 'windows', window: { width: 150, padding: 0 })).to match(/text-anchor="start"[^>]*></)
+  end
+
+  it 'scales the shadow with the image' do
+    shadow = { blur: 6, offset_x: 2, offset_y: 3, color: '#00000a' }
+    svg = render(output: 'x', shadow: true, scale: 2, window: { exact_size: false }, window_decoration: { shadow: shadow })
+
+    expect(attributes(svg[/<feDropShadow ([^>]*)>/, 1]))
+      .to eq('dx' => 4, 'dy' => 6, 'stdDeviation' => 6, 'flood-color' => '#00000a')
+  end
+
+  it 'pins runs of text to the cell grid' do
+    svg = render(output: "ab\e[1mcd日e")
+
+    expect(svg).to match(/<text x="30.0" textLength="12.0" y="68" xml:space="preserve"[^>]*>ab</)
+    expect(svg).to include('<tspan x="42.0" textLength="12.0">cd</tspan><tspan x="54.0">日</tspan><tspan x="66.0">e</tspan>')
+    expect(render(output: "a\e[44m日本", window: { ambiguous_width: 2 })).to match(/<rect x="36.0" y="58" width="24.0" height="20" fill="#000004"/)
+  end
+
+  it 'plays frames by stepping one strip past the content area' do
+    renderer, frames = animation([['one', 300], ["one\ntwo", 100], ['two', 600]])
+    svg = renderer.animated_svg(frames)
+
+    expect(svg.scan(%r{<g id="(l\d)"><text [^>]*>(\w+)</text></g>})).to eq([%w[l0 one], %w[l1 two]])
+    pitch = 40 + 40
+    expect(svg.scan(/<use href="#(l\d)" y="(\d+)"/)).to eq(
+      [['l0', '58'], ['l0', (58 + pitch).to_s], ['l1', (78 + pitch).to_s], ['l1', (58 + (pitch * 2)).to_s]]
+    )
+    expect(svg).to include(
+      '@keyframes shellfie-frames { 0.0% { transform: translateY(0px); } 30.0% { transform: translateY(-80px); } ' \
+      '40.0% { transform: translateY(-160px); } 100% { transform: translateY(-160px); } }',
+      '.frames { transform: translateY(-160px); animation: shellfie-frames 1.0s step-end infinite both; }',
+      '@media (prefers-reduced-motion: reduce) { .frames { animation: none; } }'
+    )
+    expect(renderer.animated_svg(frames, loop_count: 2)).to include('step-end 2 both')
+    expect(renderer.animated_svg(frames, transparent: true)).not_to include('width="100%"')
+    expect(svg).to include('width="100%"')
+
+    still, frames = animation([['x', 0]])
+    expect(still.animated_svg(frames)).to include('0.0% { transform: translateY(0px); }', 'shellfie-frames 0.001s')
+  end
+
+  def animation(outputs)
+    config = Shellfie::Config.new(font: { size: 10, line_height: 2.0 }, window: { width: 400, padding: 30, exact_size: true, visible_lines: 2 })
+    frames = outputs.map do |output, delay|
+      lines = output.lines(chomp: true).map { |line| Shellfie::Line.new(output: line) }
+      frame = Shellfie::Config.new(font: config.font, window: config.window, lines: lines)
+      { geometry: Shellfie::Renderer.new(frame).layout, delay: delay }
+    end
+    [Shellfie::Rendering::SVGRenderer.new(config: config, theme: Shellfie::Themes::Registry.resolve(config)), frames]
+  end
+
+  def render(scale: 1, shadow: false, transparent: false, window: {}, colors: {}, **options)
+    line = options.slice(:prompt, :command, :output, :selected)
     config = Shellfie::Config.new(
-      title: 'Title & more', colors: colors, headless: headless, font: { size: 10, line_height: 2.0 },
-      window: { width: 400, padding: 30, exact_size: true }.merge(window), lines: [Shellfie::Line.new(**line)]
+      { title: 'Title & more', colors: palette.merge(colors), font: { size: 10, line_height: 2.0 },
+      window: { width: 400, padding: 30, exact_size: true }.merge(window), lines: [Shellfie::Line.new(**line)] }.merge(options.except(*line.keys))
     )
     Shellfie::Renderer.new(config).render('-', format: 'svg', scale: scale, shadow: shadow, transparent: transparent)
                       .force_encoding(Encoding::UTF_8)

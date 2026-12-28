@@ -100,17 +100,70 @@ RSpec.describe Shellfie::Rendering::FontFile do
       end
     end
 
-    it 'finds glyphs by ligature in OpenType fonts' do
-      ligature = ->(glyph, *rest) { [1, 4, glyph, rest.size + 1, *rest].pack('n*') }
-      sets = [ligature.call(7, 2), ligature.call(8, 6, 4, 5)]
-      coverage = [1, 2, 1, 3].pack('n*')
-      subtable = [1, 10, 2, 18, 18 + sets.first.bytesize].pack('n*') + coverage + sets.join
-      gsub = [1, 0, 0, 0, 10].pack('n*') + [1, 4].pack('n*') + [4, 0, 1, 8].pack('n*') + subtable
+    [1, 2].each do |format|
+      it "finds glyphs by ligature with coverage format #{format} in OpenType fonts" do
+        ligature = ->(glyph, *rest) { [1, 4, glyph, rest.size + 1, *rest].pack('n*') }
+        sets = [ligature.call(7, 2), ligature.call(8, 6, 4, 5)]
+        coverage = (format == 1 ? [1, 2, 1, 3] : [2, 2, 1, 1, 0, 3, 3, 1]).pack('n*')
+        first = 10 + coverage.bytesize
+        subtable = [1, 10, 2, first, first + sets.first.bytesize].pack('n*') + coverage + sets.join
+        # The first lookup substitutes single glyphs and must be ignored.
+        gsub = [1, 0, 0, 0, 10].pack('n*') + [2, 6, 12].pack('n*') + [1, 0, 0].pack('n*') + [4, 0, 1, 8].pack('n*') + subtable
 
-      with_font(metrics.merge('cmap' => cmap, 'sbix' => sbix, 'GSUB' => gsub)) do |font|
-        expect(drawn_glyph(font, flag)).to eq('7')
-        expect(drawn_glyph(font, runner)).to eq('8')
-        expect(drawn_glyph(font, flag.reverse)).to be_nil
+        with_font(metrics.merge('cmap' => cmap, 'sbix' => sbix, 'GSUB' => gsub)) do |font|
+          expect(drawn_glyph(font, flag)).to eq('7')
+          expect(drawn_glyph(font, runner)).to eq('8')
+          expect(drawn_glyph(font, flag.reverse)).to be_nil
+        end
+      end
+    end
+  end
+
+  it 'reads fonts inside a collection and character maps with glyph lists' do
+    # A-C use a glyph list with a hole at B; the segment adds 1 to every glyph. a-b follow without a list.
+    segments = [4, 0, 0, 6, 0, 0, 0, 0x43, 0x62, 0xffff, 0, 0x41, 0x61, 0xffff, 1, (5 - 0x61) & 0xffff, 1, 6, 0, 0, 1, 0, 3]
+    segments[1] = segments.size * 2
+    cmap = [0, 2, 1, 0, 28, 3, 1, 20].pack('nnnnNnnN') + segments.pack('n*')
+    widths = [100, 200, 300, 400, 500, 600, 700].flat_map { |width| [width, 0] }.pack('n*')
+    tables = metrics.merge('cmap' => cmap, 'hmtx' => widths, 'hhea' => ("\0" * 34) + [7].pack('n'))
+    offset = 16 + 12 + (tables.size * 16)
+    directory = tables.map { |tag, data| [tag, 0, offset, data.bytesize].pack('a4NNN').tap { offset += data.bytesize } }
+
+    Tempfile.create(['fonts', '.ttc'], binmode: true) do |file|
+      file.write('ttcf', [0x10000, 1, 16].pack('N*'), [0x00010000, tables.size, 0, 0, 0].pack('Nn4'), *directory, *tables.values)
+      file.close
+      font = described_class.load(file.path)
+
+      expect(%w[@ A B C D ` a b c].select { |character| font.covers?(character) }).to eq(%w[A C a b])
+      expect(%w[A C a b].map { |character| font.advance(character) }).to eq([0.3, 0.5, 0.6, 0.7])
+    end
+  end
+
+  it 'picks the largest strike when none is big enough' do
+    strike = ->(ppem) { [ppem, 72, 24, 24, 24, 24, 24 + 13].pack('nnN*') + "\0\0\0\0png ".b + "\x89PNG".b + ppem.chr }
+    sbix = [1, 0, 2, 16, 16 + 37].pack('nnN*') + strike.call(20) + strike.call(40)
+
+    with_font(metrics.merge('cmap' => character_map, 'sbix' => sbix)) do |font|
+      expect([10, 20, 21, 40, 99].map { |size| File.binread(font.bitmap_path("\u{1f600}", size))[-1].ord }).to eq([20, 20, 40, 40, 40])
+      expect(font.bitmap_path("\u{1f600}", 20)).to eq(font.bitmap_path("\u{1f600}", 20))
+    end
+  end
+
+  { 1 => 'N*', 3 => 'n*' }.each do |index_format, directive|
+    { 17 => 5, 18 => 8, 19 => 0 }.each do |image_format, prefix|
+      it "extracts CBDT bitmaps with index format #{index_format} and image format #{image_format}" do
+        image = ->(name) { ("\0" * prefix) + [png.bytesize + 1].pack('N') + png + name }
+        images = [image.call('a'), image.call('b')]
+        index = [index_format, image_format, 4].pack('nnN') + [0, images[0].bytesize, images[0].bytesize, images.sum(&:bytesize)].pack(directive)
+        # Glyph 1 is in the first subtable, 2-4 in the second; glyph 3 has no image.
+        cblc = [0x30000, 1, 20, 0, 2].pack('N*') + [1, 1, 16 + index.bytesize, 2, 4, 16].pack('nnNnnN') + index + index
+        character_map = [0, 1, 3, 10, 12].pack('nnnnN') + [12, 0, 28 + 12, 0, 2, 0x41, 0x41, 1, 0x1f600, 0x1f603, 2].pack('nnN*')
+
+        with_font(metrics.merge('cmap' => character_map, 'CBLC' => cblc, 'CBDT' => "\0\0\0\0".b + images.join)) do |font|
+          expect(font).to be_color
+          drawn = ['A', "\u{1f600}", "\u{1f601}", "\u{1f602}", "\u{1f603}"].map { |text| font.bitmap_path(text, 20)&.then { |path| File.binread(path)[-1] } }
+          expect(drawn).to eq(['a', 'a', nil, 'b', nil])
+        end
       end
     end
   end

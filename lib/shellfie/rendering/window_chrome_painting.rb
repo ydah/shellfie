@@ -2,12 +2,13 @@
 
 require_relative 'shape_drawing'
 require_relative 'image_magick_command_builder'
-require_relative '../terminal/text_metrics'
+require_relative 'title_layout'
 
 module Shellfie
   module Rendering
     module WindowChromePainting
       include ShapeDrawing
+      include TitleLayout
 
       def draw_shadow(convert, geometry)
         shadow = theme.window_decoration[:shadow]
@@ -163,43 +164,11 @@ module Shellfie
       end
 
       def draw_title(convert, geometry)
-        scaled_font_size = geometry[:scaled_font_size]
-        group_width = button_group_width(geometry)
-        reserve_left = theme.buttons_position == :left ? group_width + (32 * geometry[:scale]).to_i : (12 * geometry[:scale]).to_i
-        reserve_right = theme.buttons_position == :right ? group_width + (12 * geometry[:scale]).to_i : (12 * geometry[:scale]).to_i
-        available_width = geometry[:scaled_width] - reserve_left - reserve_right
-        title = fit_text(config.title.to_s, available_width, scaled_font_size)
-        title_width = Terminal::TextMetrics.pixel_width(title, scaled_font_size, ambiguous_width: config.window[:ambiguous_width])
-        min_x = geometry[:margin] + reserve_left
-        max_x = geometry[:margin] + geometry[:scaled_width] - reserve_right - title_width
-        centered_x = geometry[:margin] + ((geometry[:scaled_width] - title_width) / 2)
-        x = title_x(min_x, max_x, centered_x)
-        y = geometry[:margin] + (geometry[:scaled_title_bar] / 2) + (scaled_font_size * 0.35).round
+        font_size = geometry[:scaled_font_size]
+        title, x, = title_layout(geometry)
+        y = geometry[:margin] + (geometry[:scaled_title_bar] / 2) + (font_size * 0.35).round
 
-        draw_text(convert, title, x, y - scaled_font_size, theme.colors[:title_text], scaled_font_size,
-                  geometry[:font_config])
-      end
-
-      def title_x(min_x, max_x, centered_x)
-        case theme.title_alignment
-        when :left
-          min_x
-        when :right
-          max_x
-        else
-          [[centered_x, min_x].max, max_x].min
-        end
-      end
-
-      def button_group_width(geometry)
-        scale = geometry[:scale]
-        if theme.button_style == :icons
-          ((theme.window_decoration[:button_width] || 46) * 3 * scale).to_i
-        else
-          size = theme.window_decoration[:button_size]
-          spacing = theme.window_decoration[:button_spacing]
-          (((size * 3) + (spacing * 2)) * scale).to_i
-        end
+        draw_text(convert, title, x, y - font_size, theme.colors[:title_text], font_size, geometry[:font_config])
       end
     end
   end

@@ -83,7 +83,7 @@ module Shellfie
             background: canvas_background(transparent)
           )
           draw_chrome(convert, geometry, transparent: transparent)
-          ImageMagickCommandBuilder.output(convert, output_path, format: 'png')
+          ImageMagickCommandBuilder.output_layer(convert, output_path)
         end
       end
 
@@ -98,7 +98,7 @@ module Shellfie
           ImageMagickCommandBuilder.region(convert, **content_region(geometry))
           draw_content(convert, geometry)
           ImageMagickCommandBuilder.clear_region(convert)
-          ImageMagickCommandBuilder.output(convert, output_path, format: 'png')
+          ImageMagickCommandBuilder.output_layer(convert, output_path)
         end
       end
 

@@ -19,6 +19,11 @@ module Shellfie
           convert << output_path(path, format: format || File.extname(path).delete_prefix('.'))
         end
 
+        # A layer without colors would become a grayscale file and turn everything drawn on it gray.
+        def output_layer(convert, path)
+          convert << "png32:#{path}"
+        end
+
         def output_path(path, format:)
           format == 'apng' ? "apng:#{path}" : path
         end
@@ -43,8 +48,8 @@ module Shellfie
           draw(convert, "roundrectangle #{x1},#{y1} #{x2},#{y2} #{radius},#{radius}")
         end
 
-        def line(convert, x1, y1, x2, y2)
-          draw(convert, "line #{x1},#{y1} #{x2},#{y2}")
+        def line(convert, x1, y1, x2, y2, dash: nil)
+          draw(convert, "#{"stroke-dasharray #{dash.join(' ')} " if dash}line #{x1},#{y1} #{x2},#{y2}")
         end
 
         def lines(convert, lines)
@@ -59,10 +64,6 @@ module Shellfie
 
         def image(convert, x, y, size, path)
           draw(convert, "image SrcOver #{x},#{y} #{size},#{size} '#{path}'")
-        end
-
-        def point(convert, x, y)
-          draw(convert, "point #{x},#{y}")
         end
 
         def region(convert, x:, y:, width:, height:)

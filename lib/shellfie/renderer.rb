@@ -88,7 +88,7 @@ module Shellfie
     def output_lines(line)
       return [] unless line.output
 
-      line.output.to_s.split("\n", -1).map do |output|
+      line.output_lines.map do |output|
         { segments: coalesce_segments(parse_with_default(output, line.output_color)), selected: line.selected }
       end
     end
@@ -127,10 +127,6 @@ module Shellfie
 
     def build_geometry(lines, scale:, shadow:)
       geometry_builder.build(lines, scale: scale, shadow: shadow)
-    end
-
-    def escape_text(text)
-      raster_painter.send(:escape_text, text)
     end
 
     def geometry_builder

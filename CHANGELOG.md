@@ -38,6 +38,10 @@
 - Fix dropped gaps and styled trailing blanks in session screens, indexed underline colors applied as backgrounds, and a crash when wide characters overlap.
 - Report empty configuration, session, cassette, and golden files, empty standard input, includes that are not mappings, and mistyped sections as errors instead of crashing.
 - Reject oversized `repeat` combinations before copying their steps.
+- Draw blank rows of session screens and lines with an empty `output` in images instead of dropping them.
+- Fix raster output failing for text with dotted or dashed underlines, and draw colored underlines without a trace of the text color.
+- Keep colors in headless images with a white or black background while they scroll.
+- Align the window buttons of the `ubuntu` theme in SVG and HTML with raster output, and shorten long titles there too.
 - Keep fractions of a millisecond when `animation.playback_speed` is a whole number.
 
 ### Security

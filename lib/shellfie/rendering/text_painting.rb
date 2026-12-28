@@ -173,14 +173,15 @@ module Shellfie
 
         line_width = [(geometry[:scaled_font_size] / 12.0).ceil, 1].max
         decoration_color = segment.underline_color ? theme.color_for(segment.underline_color) : segment_colors(segment).first
+        # ImageMagick also draws a thin line in the fill color.
+        convert.fill 'none'
         convert.stroke decoration_color
         convert.strokewidth line_width
-        convert.stroke_dasharray "#{line_width},#{line_width * 2}" if segment.underline_style == :dotted
-        convert.stroke_dasharray "#{line_width * 3},#{line_width * 2}" if segment.underline_style == :dashed
 
         if segment.underline
           y = baseline + (geometry[:scaled_font_size] * 0.12).ceil
-          ImageMagickCommandBuilder.line(convert, x, y, x + width, y)
+          dash = { dotted: [line_width, line_width * 2], dashed: [line_width * 3, line_width * 2] }[segment.underline_style]
+          ImageMagickCommandBuilder.line(convert, x, y, x + width, y, dash: dash)
           if segment.underline_style == :double
             ImageMagickCommandBuilder.line(convert, x, y + (line_width * 2), x + width,
                                            y + (line_width * 2))
@@ -196,7 +197,6 @@ module Shellfie
         end
 
         convert.stroke 'none'
-        convert.stroke_dasharray 'none' if %i[dotted dashed].include?(segment.underline_style)
       end
 
       def draw_selected_backgrounds(convert, geometry, content_y)
@@ -221,15 +221,6 @@ module Shellfie
       def content_origin_y(geometry)
         base_y = geometry[:margin] + geometry[:scaled_title_bar] + geometry[:scaled_padding]
         base_y - (geometry[:scroll_offset].to_f * geometry[:scaled_line_height]).round
-      end
-
-      def fit_text(text, max_width, font_size)
-        return '' if max_width <= 0
-        return text if Terminal::TextMetrics.pixel_width(text, font_size,
-                                               ambiguous_width: config.window[:ambiguous_width]) <= max_width
-
-        max_cells = [(max_width / (font_size * 0.6)).floor - 3, 0].max
-        "#{Terminal::TextMetrics.take_cells(text, max_cells, ambiguous_width: config.window[:ambiguous_width])}..."
       end
 
       def color_with_opacity(color, opacity, allow_rgba)

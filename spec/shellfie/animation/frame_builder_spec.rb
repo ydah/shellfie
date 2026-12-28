@@ -15,4 +15,12 @@ RSpec.describe Shellfie::Animation::FrameBuilder do
     expect(frames.map { |frame| frame[:lines].first(3).map(&:selected) }.uniq).to eq([[true, true, true]])
     expect(frames.last[:lines].drop(3).map(&:selected)).to eq([false, false])
   end
+
+  it 'keeps blank lines above the animation' do
+    config = Shellfie::Config.new(
+      lines: [Shellfie::Line.new(output: 'a'), Shellfie::Line.new(output: '')], frames: [Shellfie::Frame.new(output: 'b')]
+    )
+
+    expect(described_class.new(config).build.last[:lines].map(&:output)).to eq(['a', '', 'b'])
+  end
 end

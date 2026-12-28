@@ -131,7 +131,7 @@ RSpec.describe Shellfie::Renderer do
     it 'sanitizes ImageMagick text safely' do
       renderer = described_class.new(Shellfie::Config.new)
 
-      escaped = renderer.send(:escape_text, "it's\\ok\nnow")
+      escaped = renderer.send(:raster_painter).send(:escape_text, "it's\\ok\nnow")
 
       expect(escaped).to eq("it's\\ok now")
     end

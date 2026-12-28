@@ -162,7 +162,7 @@ module Shellfie
           )
         end
         if line.output
-          data.concat(line.output.to_s.split("\n", -1).map do |output|
+          data.concat(line.output_lines.map do |output|
             { output: output, output_color: line.output_color }
           end)
         end
