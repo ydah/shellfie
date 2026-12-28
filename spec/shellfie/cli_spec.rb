@@ -371,6 +371,112 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  describe 'exit statuses' do
+    around { |example| Dir.mktmpdir { |dir| Dir.chdir(dir) { example.run } } }
+
+    before do
+      File.write('valid.yml', "version: 1\nlines:\n  - output: ok\n")
+      File.write('invalid.yml', "version: 1\nwidnow: {}\nlines:\n  - output: ok\n")
+    end
+
+    it 'distinguishes usage, configuration, render, dependency, and file errors' do
+      expect(exit_status('validate', 'valid.yml')).to eq(0)
+      expect(exit_status('nope')).to eq(1)
+      expect(exit_status('generate', 'valid.yml', '--nope')).to eq(1)
+      expect(exit_status('generate')).to eq(1)
+      expect(exit_status('validate', 'invalid.yml')).to eq(2)
+
+      File.write('exists.svg', 'old')
+      expect(exit_status('generate', 'valid.yml', '-o', 'exists.svg')).to eq(5)
+
+      allow(Shellfie::Renderer).to receive(:new).and_raise(Shellfie::RenderError, 'broken')
+      expect(exit_status('generate', 'valid.yml', '-o', 'out.svg')).to eq(3)
+
+      allow(Shellfie::DependencyChecker).to receive(:ensure_imagemagick).and_raise(Shellfie::DependencyError, 'gone')
+      expect(exit_status('generate', 'valid.yml', '-o', 'out.png')).to eq(4)
+    end
+
+    it 'reports a failed session assertion separately from other errors' do
+      skip 'Live sessions are unavailable on native Windows' if Gem.win_platform?
+
+      File.write('session.yml', "version: 2\nsteps: []\n")
+      allow(Shellfie::Session::Runner).to receive(:new).and_raise(Shellfie::ExecutionError, 'unexpected screen')
+
+      expect(exit_status('run', 'session.yml', '-o', 'out.txt')).to eq(6)
+    end
+
+    it 'fails doctor when any check fails' do
+      allow(Shellfie::DependencyChecker).to receive(:doctor)
+        .and_return([{ name: 'Ruby', detail: 'ok', ok: true }, { name: 'Fonts', detail: 'none', ok: false }])
+
+      expect(exit_status('doctor')).to eq(4)
+    end
+
+    it 'fails a format check without rewriting the file' do
+      File.write('messy.yml', "lines: [{output: ok}]\n")
+
+      expect(exit_status('format', 'messy.yml', '--check')).to eq(2)
+      expect(File.read('messy.yml')).to eq("lines: [{output: ok}]\n")
+
+      expect(exit_status('format', 'messy.yml')).to eq(0)
+      expect(exit_status('format', 'messy.yml', '--check')).to eq(0)
+    end
+
+    def exit_status(*args)
+      streams = [$stdout, $stderr]
+      $stdout = $stderr = StringIO.new
+      described_class.new(args).run
+      0
+    rescue SystemExit => e
+      e.status
+    ensure
+      $stdout, $stderr = streams
+    end
+  end
+
+  describe 'generated artifacts' do
+    around { |example| Dir.mktmpdir { |dir| Dir.chdir(dir) { example.run } } }
+
+    before { File.write('config.yml', "version: 1\nlines:\n  - output: ok\n") }
+
+    it 'writes the image itself to standard output' do
+      described_class.new(['generate', 'config.yml', '-o', 'file.svg', '--quiet']).run
+      stdout = capture_stdout { described_class.new(['generate', 'config.yml', '-o', '-', '--format', 'svg']).run }
+
+      expect(stdout).to eq(File.read('file.svg'))
+      expect(Dir.children('.')).to contain_exactly('config.yml', 'file.svg')
+    end
+
+    it 'records the hash of the generated file in a manifest and protects an existing one' do
+      allow(Shellfie::DependencyChecker).to receive_messages(imagemagick_details: { version: 'test' },
+                                                             ffmpeg_version: nil)
+      args = ['generate', 'config.yml', '-o', 'out.svg', '--manifest', 'build/manifest.json', '--quiet']
+      described_class.new(args).run
+
+      expect(JSON.parse(File.read('build/manifest.json')))
+        .to include('output' => 'out.svg', 'format' => 'svg',
+                    'output_sha256' => Digest::SHA256.file('out.svg').hexdigest)
+
+      FileUtils.rm('out.svg')
+      File.write('build/manifest.json', 'keep')
+      expect { described_class.new(args).run }.to output(/already exists/).to_stderr.and raise_error(SystemExit)
+      expect(File.read('build/manifest.json')).to eq('keep')
+    end
+
+    it 'replays a cassette into the requested formats' do
+      session = Shellfie::Session::Recording.new(columns: 40, rows: 4, title: 'Replayed')
+      session.record("first\r\n", delay: 0.1, visible: true)
+      session.record('second', delay: 0.1, visible: true, status: 0)
+      Shellfie::Session::Cassette.write('session.json', session)
+
+      described_class.new(['replay', 'session.json', '-o', 'out.txt', '--quiet']).run
+      described_class.new(['replay', 'session.json', '-o', 'out.svg', '--theme', 'ubuntu', '--quiet']).run
+
+      expect(File.read('out.txt')).to eq("first\nsecond\n")
+      expect(File.read('out.svg')).to include('Replayed</title>', '>first</text>', '>second</text>')
+    end
+  end
+
   def capture_stdout
     original = $stdout
     output = StringIO.new

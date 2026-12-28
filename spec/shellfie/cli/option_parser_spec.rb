@@ -27,6 +27,26 @@ RSpec.describe Shellfie::CLI::OptionParser do
     end
   end
 
+  it 'accepts numeric options up to their documented limits and rejects values beyond them' do
+    {
+      '--scale' => { scale: [%w[1 3], %w[0 4 1.5]] },
+      '--typing-rate' => { typing_rate: [%w[1 1000], %w[0 1001]] },
+      '--framerate' => { framerate: [%w[1 120], %w[0 121]] },
+      '--playback-speed' => { playback_speed: [%w[0.5 100], %w[0 100.5]] },
+      '--seed' => { seed: [%w[0 2147483647], %w[-1 2147483648]] },
+      '--jobs' => { jobs: [%w[1 32], %w[0 33]] }
+    }.each do |flag, expectation|
+      name, (valid, invalid) = expectation.first
+      valid.each do |value|
+        expect(described_class.parse('generate', ["#{flag}=#{value}"])[name]).to eq(Float(value)), "#{flag} #{value}"
+      end
+      invalid.each do |value|
+        expect { described_class.parse('generate', ["#{flag}=#{value}"]) }
+          .to raise_error(Shellfie::ValidationError), "#{flag} #{value}"
+      end
+    end
+  end
+
   it 'builds help from the registered commands and generate options' do
     help = described_class.help
 
