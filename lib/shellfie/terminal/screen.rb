@@ -410,7 +410,6 @@ module Shellfie
       end
 
       def insert_characters(amount)
-        clear_wide_cell(@row, @column)
         amount.times { @cells[@row].insert(@column, blank_cell) }
         @cells[@row] = @cells[@row].first(@columns)
         repair_wide_cells(@row)

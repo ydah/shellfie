@@ -105,6 +105,12 @@ RSpec.describe Shellfie::Terminal::Screen do
       end
   end
 
+  it 'shifts a wide character when inserting in front of it' do
+    { "a界b\e[2G\e[@" => 'a 界b', "a界b\e[2G\e[4@" => 'a' }.each do |input, expected|
+      expect(described_class.new(columns: 6, rows: 1).feed(input).to_s).to eq(expected), input.inspect
+    end
+  end
+
   it 'scrolls at the bottom of the screen' do
     screen = described_class.new(columns: 8, rows: 2)
 
