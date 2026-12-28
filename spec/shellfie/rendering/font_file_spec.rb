@@ -100,6 +100,24 @@ RSpec.describe Shellfie::Rendering::FontFile do
       end
     end
 
+    it 'draws families of any gender with the neutral glyphs of Apple fonts' do
+      groups = { 0x200d => 4, 0x1f466 => 1, 0x1f468 => 3, 0x1f469 => 3 }
+      cmap = [0, 1, 3, 10, 12].pack('nnnnN') + [12, 0, 16 + (groups.size * 12), 0, groups.size].pack('nnN*') +
+             groups.sort.flat_map { |codepoint, glyph| [codepoint, codepoint, glyph] }.pack('N*')
+      names = %w[boy x man ZWJ y z u1F46A u1F9D1_u1F9D2]
+      post = [0x20000].pack('N') + ("\0" * 28) + [9, 0, *(258..265)].pack('n*') +
+             names.map { |name| [name.bytesize].pack('C') + name }.join
+
+      with_font(metrics.merge('cmap' => cmap, 'sbix' => sbix, 'post' => post)) do |font|
+        man, woman, boy = "\u{1f468}", "\u{1f469}", "\u{1f466}"
+        expect(drawn_glyph(font, [man, woman, boy].join("\u200d"))).to eq('7')
+        expect(drawn_glyph(font, [woman, boy].join("\u200d"))).to eq('8')
+        # Unknown families show their first member.
+        expect(drawn_glyph(font, [man, boy, boy].join("\u200d"))).to eq('3')
+        expect(drawn_glyph(font, man)).to eq('3')
+      end
+    end
+
     [1, 2].each do |format|
       it "finds glyphs by ligature with coverage format #{format} in OpenType fonts" do
         ligature = ->(glyph, *rest) { [1, 4, glyph, rest.size + 1, *rest].pack('n*') }

@@ -9,6 +9,8 @@ module Shellfie
     class FontFile
       SFNT_VERSIONS = ["\x00\x01\x00\x00".b, 'OTTO'.b, 'true'.b].freeze
       PNG_SIGNATURE = "\x89PNG".b.freeze
+      FAMILY_MEMBERS = { 0x1f468 => 0x1f9d1, 0x1f469 => 0x1f9d1, 0x1f9d1 => 0x1f9d1,
+                         0x1f466 => 0x1f9d2, 0x1f467 => 0x1f9d2, 0x1f9d2 => 0x1f9d2 }.freeze
       ZERO_WIDTH = /[\u200d\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\p{Mn}\p{Me}]/
 
       def self.load(path)
@@ -52,7 +54,7 @@ module Shellfie
       private
 
       # Flags and keycaps mean nothing without their composed glyph. Other sequences fall back to their first emoji,
-      # such as the couples and families that Apple Color Emoji assembles from separate halves.
+      # such as the couples that Apple Color Emoji assembles from separate halves.
       def emoji_glyph(grapheme)
         codepoints = grapheme.codepoints - [0xfe0f]
         composed = @tables.key?('GSUB') ? ligatures[codepoints.map { |codepoint| glyph_id(codepoint) }] : named_glyph(codepoints)
@@ -65,7 +67,17 @@ module Shellfie
         tones = modifiers.map { |tone| tone - 0x1f3fa }.join
         suffix = codepoints.filter_map { |codepoint| { 0x2640 => '.W', 0x2642 => '.M', 0x27a1 => '.u27A1' }[codepoint] }.join
         name = (codepoints - modifiers - [0x200d, 0x2640, 0x2642, 0x27a1]).map { |codepoint| format('u%04X', codepoint) }.join('_')
-        ["#{name}.#{tones.empty? ? 0 : tones}#{suffix}", "#{name}#{suffix}"].filter_map { |candidate| glyph_names[candidate] }.first
+        ["#{name}.#{tones.empty? ? 0 : tones}#{suffix}", "#{name}#{suffix}"].filter_map { |candidate| glyph_names[candidate] }.first ||
+          family_glyph(codepoints - [0x200d])
+      end
+
+      # Apple Color Emoji draws every family of men, women, boys, and girls as the same adults and children.
+      def family_glyph(codepoints)
+        members = FAMILY_MEMBERS.values_at(*codepoints)
+        return unless members.size > 1 && members.all?
+
+        name = members.map { |member| format('u%04X', member) }.join('_')
+        glyph_names[name == 'u1F9D1_u1F9D1_u1F9D2' ? 'u1F46A' : name]
       end
 
       def glyph_names
