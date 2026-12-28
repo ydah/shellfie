@@ -49,7 +49,6 @@ RSpec.describe 'animation output support' do
     allow(palette).to receive(:write_global_palette).with(images).and_return('global-palette.png')
     expect(convert).to receive(:dither).with('FloydSteinberg')
     expect(convert).to receive(:remap).with('global-palette.png')
-    expect(convert).to receive(:colors).with(256)
 
     palette.apply(convert, images: images)
   ensure

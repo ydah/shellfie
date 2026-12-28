@@ -7,17 +7,20 @@ module Shellfie
     class ChromeCache
       def initialize
         @entries = {}
+        @mutex = Mutex.new
       end
 
       def fetch(geometry, transparent:)
         key = cache_key(geometry, transparent)
-        return @entries[key].path if @entries.key?(key)
+        @mutex.synchronize do
+          next @entries[key].path if @entries.key?(key)
 
-        temp = Tempfile.new(['shellfie-chrome', '.png'], binmode: true)
-        temp.close
-        yield temp.path
-        @entries[key] = temp
-        temp.path
+          temp = Tempfile.new(['shellfie-chrome', '.png'], binmode: true)
+          temp.close
+          yield temp.path
+          @entries[key] = temp
+          temp.path
+        end
       end
 
       def cleanup

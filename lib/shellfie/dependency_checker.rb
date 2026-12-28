@@ -50,7 +50,7 @@ module Shellfie
       def configure_mini_magick(timeout: 30)
         return unless defined?(MiniMagick) && MiniMagick.respond_to?(:timeout=)
 
-        MiniMagick.timeout = timeout
+        MiniMagick.timeout = [MiniMagick.timeout.to_i, timeout].max
       end
 
       def doctor(output_dir: Dir.pwd)

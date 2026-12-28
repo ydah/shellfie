@@ -243,6 +243,25 @@ RSpec.describe Shellfie::Animation::Generator do
       end
     end
 
+    it 'keeps frames in timeline order when they finish rendering out of order' do
+      frames = Array.new(6) { |index| { lines: [Shellfie::Line.new(output: index.to_s)], delay: index + 1 } }
+      allow_any_instance_of(Shellfie::Renderer).to receive(:render) do |renderer, path, **|
+        index = renderer.config.lines.first.output.to_i
+        sleep((6 - index) * 0.005)
+        File.write(path, index.to_s)
+      end
+
+      images = described_class.new(Shellfie::Config.new({})).send(
+        :render_frames, frames, scale: 1, shadow: false, transparent: false, chrome_cache: nil
+      )
+
+      expect(images.map { |image| [File.read(image[:path]), image[:delay]] }).to eq(
+        Array.new(6) { |index| [index.to_s, index + 1] }
+      )
+    ensure
+      FileUtils.rm_rf(File.dirname(images.first[:path])) if images
+    end
+
     it 'removes partial frame output when rendering is interrupted' do
       generator = described_class.new(Shellfie::Config.new)
       Dir.mktmpdir do |parent|

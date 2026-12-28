@@ -17,6 +17,18 @@ module Shellfie
         'DejaVu Sans Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
       }.freeze
 
+      @available_fonts = {}
+      @mutex = Mutex.new
+
+      def self.available_fonts(command)
+        return [] if command.empty?
+
+        @mutex.synchronize do
+          @available_fonts[command] ||= Open3.capture3(command, '-list', 'font').first
+                                             .scan(/^\s*Font:\s+(.+)$/).flatten.freeze
+        end
+      end
+
       def initialize(command_provider)
         @command_provider = command_provider
       end
@@ -45,26 +57,11 @@ module Shellfie
     private
 
       def font_available?(font)
-        return true if File.exist?(font)
-        return true if available_fonts.include?(font)
-
-        false
+        File.exist?(font) || self.class.available_fonts(@command_provider.call).include?(font)
       end
 
       def font_candidates(font)
         [font, FONT_FILES[font]].compact
-      end
-
-      def available_fonts
-        @available_fonts ||= begin
-          command = @command_provider.call
-          if command.empty?
-            []
-          else
-            stdout, = Open3.capture3(command, '-list', 'font')
-            stdout.scan(/^\s*Font:\s+(.+)$/).flatten
-          end
-        end
       end
     end
   end

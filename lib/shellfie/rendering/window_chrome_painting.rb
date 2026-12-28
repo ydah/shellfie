@@ -26,7 +26,16 @@ module Shellfie
           margin + geometry[:scaled_height] - 1 + offset_y,
           radius
         )
-        convert.blur "0x#{(shadow[:blur] * scale).to_i}"
+        blur_shadow(convert, geometry, (shadow[:blur] * scale).to_i)
+      end
+
+      # Blur cost grows with sigma, so wide blurs run on a quarter-size canvas; the result is visually identical.
+      def blur_shadow(convert, geometry, sigma)
+        return convert.blur("0x#{sigma}") if sigma < 16
+
+        convert.resize '25%'
+        convert.blur "0x#{sigma / 4.0}"
+        convert.resize "#{geometry[:canvas_width]}x#{geometry[:canvas_height]}!"
       end
 
       def draw_window(convert, geometry, transparent:)

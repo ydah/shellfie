@@ -35,8 +35,9 @@ module Shellfie
 
       def apply_global_palette(convert, images)
         palette_path = write_global_palette(images)
-        convert.remap palette_path if palette_path
-        convert.colors color_count
+        return convert.colors(color_count) unless palette_path
+
+        convert.remap palette_path
       end
 
       def apply_theme_palette(convert)
@@ -52,7 +53,8 @@ module Shellfie
         @command_builder.convert do |convert|
           images.each { |image| convert << image[:path] }
           convert.append
-          convert.colors 256
+          convert << '+dither'
+          convert.colors color_count
           convert.unique_colors
           @command_builder.output(convert, path, format: 'png')
         end

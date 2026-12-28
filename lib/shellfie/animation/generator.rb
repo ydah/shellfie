@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mini_magick'
+require 'etc'
 require 'fileutils'
 require 'json'
 require 'tmpdir'
@@ -17,6 +18,9 @@ require_relative '../renderer'
 module Shellfie
   module Animation
     class Generator
+      FRAME_SLOTS = SizedQueue.new(Etc.nprocessors)
+      private_constant :FRAME_SLOTS
+
       attr_reader :config, :theme
 
       def initialize(config)
@@ -33,6 +37,7 @@ module Shellfie
         chrome_cache = Rendering::ChromeCache.new
         begin
           frames = prepared_frames(scale: scale, shadow: shadow)
+          DependencyChecker.configure_mini_magick(timeout: 30 + frames.size)
           images = render_frames(frames, scale: scale, shadow: shadow, transparent: transparent,
                                          chrome_cache: chrome_cache)
           write_animation(images, output_path, format: format, io: io)
@@ -78,11 +83,10 @@ module Shellfie
 
       def render_frames(frames, scale:, shadow:, transparent:, chrome_cache:)
         temp_dir = Dir.mktmpdir('shellfie')
-        images = []
         complete = false
         visible_lines = fixed_visible_lines(frames)
 
-        frames.each_with_index do |frame, idx|
+        images = map_in_threads(frames.each_with_index) do |frame, idx|
           frame_config = frame_config_for(
             frame[:lines],
             window_overrides: { visible_lines: visible_lines }.merge(frame[:window] || {})
@@ -90,13 +94,42 @@ module Shellfie
           renderer = Renderer.new(frame_config, chrome_cache: chrome_cache)
           output_path = File.join(temp_dir, "frame_#{format('%04d', idx)}.png")
           renderer.render(output_path, scale: scale, shadow: shadow, transparent: transparent)
-          images << { path: output_path, delay: frame[:delay] }
+          { path: output_path, delay: frame[:delay] }
         end
 
         complete = true
         images
       ensure
         FileUtils.rm_rf(temp_dir) if temp_dir && !complete
+      end
+
+      # FRAME_SLOTS bounds ImageMagick processes across every generator, including `generate --jobs`.
+      def map_in_threads(items)
+        queue = Queue.new
+        items.each_with_index { |item, index| queue << [item, index] }
+        results = Array.new(queue.size)
+        queue.close
+        threads = Array.new([results.size, FRAME_SLOTS.max].min) do
+          Thread.new do
+            Thread.current.report_on_exception = false
+            while (item, index = queue.pop)
+              results[index] = in_frame_slot { yield(*item) }
+            end
+          end
+        end
+        threads.each(&:value)
+        results
+      ensure
+        threads&.each(&:kill)&.each(&:join)
+      end
+
+      def in_frame_slot
+        FRAME_SLOTS.push(true)
+        begin
+          yield
+        ensure
+          FRAME_SLOTS.pop
+        end
       end
 
       def frame_config_for(lines, window_overrides: {})
