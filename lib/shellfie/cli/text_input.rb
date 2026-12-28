@@ -7,7 +7,12 @@ module Shellfie
       PROMPT = '$ '
       MAX_COLUMNS = 160
       MIN_WIDTH = 300
-      private_constant :PROMPT, :MAX_COLUMNS, :MIN_WIDTH
+      # ponytail: the screen allocates every row at once; allocate rows lazily to lift this limit.
+      MAX_ROWS = 50_000
+      # Sequences that move the cursor to another line or erase other lines.
+      CURSOR_MOVEMENT = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc])/
+      STYLE = /\e\[[\d;:]*m/
+      private_constant :PROMPT, :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :CURSOR_MOVEMENT, :STYLE
 
       module_function
 
@@ -15,8 +20,9 @@ module Shellfie
         config(read(path), **options)
       end
 
-      def config(text, command: nil, theme: nil, animate: false)
-        content = text.dup.force_encoding(Encoding::UTF_8).scrub.sub(/(?:\r?\n)+\z/, '')
+      def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, command: nil, theme: nil, animate: false)
+        content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub, columns).sub(/(?:\r?\n)+\z/, '')
+        content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?
 
         lines = []
@@ -34,6 +40,31 @@ module Shellfie
         content
       rescue Errno::ENOENT
         raise ConfigError, "Text file not found: #{path}"
+      end
+
+      # Programs that show progress go back to earlier lines, so what they leave on the screen counts.
+      def redraw(content, columns)
+        return content unless content.match?(CURSOR_MOVEMENT)
+
+        rows = content.count("\n") + (content.size / columns) + Program::ROWS
+        raise ConfigError, "Text that moves the cursor is too long (max #{MAX_ROWS} lines)" if rows > MAX_ROWS
+
+        screen = Terminal::Screen.new(columns: columns, rows: rows)
+        screen.feed(content.gsub(/\r?\n/, "\r\n")).render_lines.join("\n")
+      end
+
+      # Keeps the first and last lines, and the colors that the omitted lines set.
+      def crop(content, head, tail)
+        lines = content.split("\n", -1)
+        omitted = lines.size - head - tail
+        return content unless omitted.positive?
+
+        # Only the last use of a sequence matters, and all of them could exceed the limit on characters.
+        styles = lines.first(head + omitted).join.scan(STYLE).reverse.uniq.reverse.join
+        noun = omitted == 1 ? 'line' : 'lines'
+        last = lines.last(tail)
+        last = ["\e[0m#{styles}#{last.first}", *last.drop(1)] unless last.empty?
+        [*lines.first(head), "\e[0;2m... #{omitted} #{noun} omitted ...\e[0m", *last].join("\n")
       end
 
       def type_command(config)
@@ -57,7 +88,7 @@ module Shellfie
         width = (columns * font[:size] * 0.6).ceil + 1 + (Config::DEFAULTS[:window][:padding] * 2)
         Config.new(**values, window: { width: [width, MIN_WIDTH].max, overflow: 'wrap' })
       end
-      private_class_method :read, :type_command, :fit, :build
+      private_class_method :read, :redraw, :crop, :type_command, :fit, :build
     end
   end
 end

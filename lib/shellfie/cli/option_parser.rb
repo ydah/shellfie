@@ -140,6 +140,7 @@ module Shellfie
             end
             opts.on('--text', 'Read INPUT_FILE as terminal output instead of YAML') { options.text = true }
             opts.on('--command TEXT', 'Show a command above the output of --text') { |text| options.command = text }
+            line_options(opts, options, '--text')
             appearance_options(opts, options)
             opts.on('-a', '--animate', 'Render animated output') { options.animate = true }
             opts.on('--preset NAME', 'readme, ogp, widescreen, standard, or vertical') do |name|
@@ -186,6 +187,7 @@ module Shellfie
             opts.banner = "Usage: shellfie #{record ? 'record' : 'run'} SESSION.yml [options]"
             opts.banner += "\n       shellfie run -o PATH [options] -- COMMAND [ARGUMENTS]" unless record
             session_output_options(opts, options)
+            line_options(opts, options, 'COMMAND') unless record
             opts.on('--cassette PATH', 'Write an offline replay cassette') { |path| options.cassette = path }
             opts.on('--yaml PATH', 'Write an editable compose recording') { |path| options.yaml = path } if record
           end
@@ -200,6 +202,15 @@ module Shellfie
 
               options.idle_time_limit = value
             end
+          end
+        end
+
+        def line_options(opts, options, source)
+          opts.on('--head N', Integer, "Keep the first N lines of the output of #{source}") do |value|
+            options.head = parse_lines(value)
+          end
+          opts.on('--tail N', Integer, "Keep the last N lines of the output of #{source}") do |value|
+            options.tail = parse_lines(value)
           end
         end
 
@@ -261,6 +272,12 @@ module Shellfie
           return seed if seed&.between?(0, 2_147_483_647)
 
           raise ValidationError, 'seed must be between 0 and 2147483647'
+        end
+
+        def parse_lines(value)
+          return value if value.positive?
+
+          raise ValidationError, 'the number of lines must be positive'
         end
 
         def parse_jobs(value)

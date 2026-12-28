@@ -174,6 +174,13 @@ RSpec.describe Shellfie::CLI do
         .to eq([0, "$ echo $((1 + 1)); exit 3\n2\n", "Command exited with status 3\n"])
     end
 
+    it 'shows the last screen of programs that redraw their lines and keeps the requested lines' do
+      progress = 'printf "1%%\n2%%\n\033[2A\033[Jdone\n"; seq 1 9'
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--head', '2', '--tail', '1', '--', 'sh', '-c', progress)[1].lines.drop(1).join)
+        .to eq("done\n1\n... 7 lines omitted ...\n9\n")
+      expect(shellfie('run', 'session.yml', '--tail', '1')).to eq([1, '', "Error: --head and --tail require a command after --\n"])
+    end
+
     it 'types the command in animations' do
       expect(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--', 'echo', 'hi').then { |_, out, _| JSON.parse(out)['events'] })
         .to match([include('type' => 'echo hi'), include('output' => 'hi')])

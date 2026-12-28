@@ -62,6 +62,8 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o missing.svg --check] => [5, 'Output is missing: missing.svg'],
       %w[ok.yml -o old.svg/new.svg] => [5, 'Output directory is not writable'],
       %w[ok.yml -o new.svg --command ls] => [1, '--command requires --text'],
+      %w[ok.yml -o new.svg --tail 2] => [1, '--head and --tail require --text'],
+      %w[ok.yml -o new.svg --text --head 0] => [2, 'the number of lines must be positive'],
       %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
       %w[ok.yml --preset nope] => [2, 'preset must be one of: readme'],
@@ -129,6 +131,37 @@ RSpec.describe Shellfie::CLI do
         expect(shellfie('generate', 'out.log', '--text', '-o', 'out.txt').first).to eq(0)
         expect(File.read('out.txt', encoding: 'UTF-8'))
           .to eq("green <a>\n100%\n#{'x' * 100}\n\nbad \uFFFD byte\n")
+      end
+
+      def text(content, *options, format: 'txt')
+        File.binwrite('out.log', content)
+        expect(shellfie('generate', 'out.log', '--text', '-o', "out.#{format}", '--force', '--quiet', *options)).to eq([0, '', ''])
+        File.read("out.#{format}")
+      end
+
+      it 'keeps only what programs that redraw their lines leave on the screen' do
+        expect(text("a: 10%\nb: 10%\n\e[2Aa: \e[32mdone\e[0m\e[K\n\e[Kb: done\nend\n\n")).to eq("a: done\nb: done\nend\n")
+        expect(text("old\nold\n\e[H\e[2Jnew\n")).to eq("new\n")
+        expect(text("#{"line\n" * 300}\e[Alast\n")).to eq("#{"line\n" * 299}last\n")
+        expect(text("1\n\e[A#{'x' * 200}\n2\n")).to eq("#{'x' * 160}\n#{'x' * 40}\n2\n")
+        expect(text("\e[1A\e[31mred\e[0m\n", format: 'svg')).to match(/fill="#[0-9a-f]{6}"[^>]*>red</)
+
+        File.write('out.log', "\e[A#{"\n" * 50_000}")
+        expect(shellfie('generate', 'out.log', '--text', '-o', 'x.svg'))
+          .to eq([1, '', "Error: Text that moves the cursor is too long (max 50000 lines)\n"])
+      end
+
+      it 'keeps the first and last lines and their colors' do
+        numbers = "1\n2\n3\n4\n5\n"
+        expect(text(numbers, '--head', '2')).to eq("1\n2\n... 3 lines omitted ...\n")
+        expect(text(numbers, '--tail', '2')).to eq("... 3 lines omitted ...\n4\n5\n")
+        expect(text(numbers, '--head', '1', '--tail', '3', '--command', 'seq 5')).to eq("$ seq 5\n1\n... 1 line omitted ...\n3\n4\n5\n")
+        expect(text(numbers, '--head', '2', '--tail', '3')).to eq(numbers)
+
+        colored = text("\e[31m1\n2\e[1m\n3\n\e[0m4", '--tail', '2', format: 'svg')
+        plain = text("1\n2\n\e[1;31m3\e[0m\n4", '--tail', '2', format: 'svg')
+        expect(colored).to eq(plain)
+        expect(text("#{"\e[32mok\e[39m\n" * 25_000}end", '--tail', '1')).to eq("... 25000 lines omitted ...\nend\n")
       end
 
       it 'reads standard input and shows a command and a title' do

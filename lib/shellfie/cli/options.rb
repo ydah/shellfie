@@ -12,6 +12,8 @@ module Shellfie
       :json,
       :text,
       :command,
+      :head,
+      :tail,
       :title,
       :theme,
       :color_scheme,

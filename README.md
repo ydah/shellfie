@@ -119,10 +119,10 @@ Or skip the configuration and render the output of any command:
 ```bash
 shellfie run -o log.png -- git log --oneline -5
 shellfie run -o files.gif --title files -- 'ls -l | head'
-shellfie generate build.log --text -o build.png
+shellfie generate build.log --text --tail 20 -o build.png
 ```
 
-The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal 100 columns wide, so that it prints colors, and gives it no input. A single argument runs in a shell.
+The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal 100 columns wide, so that it prints colors, and gives it no input. A single argument runs in a shell. Add `--head N`, `--tail N`, or both to shorten long output; a line shows how much was omitted. Programs that redraw progress are shown as they finish.
 
 `generate - --text` reads output from a pipe. Most programs drop colors there, so ask for them with options such as `--color=always`.
 
@@ -343,6 +343,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--preset NAME` | Exact `readme`, `ogp`, `widescreen`, `standard`, or `vertical` canvas |
 | `--text` | Read the input as terminal output instead of YAML |
 | `--command TEXT` | Show a command above the output of `--text` |
+| `--head N`, `--tail N` | Keep only the first or last lines of the output of `--text` or `run --` |
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |

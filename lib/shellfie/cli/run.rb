@@ -12,6 +12,8 @@ module Shellfie
       private
 
       def run_session(options)
+        raise ConfigError, '--head and --tail require a command after --' if options.head || options.tail
+
         capture_live_session(options, recording: false)
       end
 
@@ -29,7 +31,8 @@ module Shellfie
         apply_overrides(Config.new, options)
         text, status = Program.run(@program)
         warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
-        config = TextInput.config(text, command: Program.command_line(@program), theme: options.theme, animate: output[:animate])
+        config = TextInput.config(text, command: Program.command_line(@program), theme: options.theme, animate: output[:animate],
+                                        columns: Program::COLUMNS, head: options.head, tail: options.tail)
         write_rendered_output(apply_overrides(config, options), path, animate: output[:animate], format: format, options: options)
       end
 
