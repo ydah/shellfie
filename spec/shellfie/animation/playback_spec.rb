@@ -1,0 +1,171 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'json'
+require 'tmpdir'
+require 'shellfie/animation/generator'
+
+RSpec.describe Shellfie::Animation::Generator do
+  # Each delay becomes one frame that shows its own index.
+  def config(delays, animation: {}, **options)
+    frames = delays.each_with_index.map { |delay, index| Shellfie::Frame.new(screen: ["frame#{index}"], delay: delay) }
+    Shellfie::Config.new(animation: { final_delay: 0 }.merge(animation), frames: frames, window: { width: 120, padding: 5 },
+                         headless: true, **options)
+  end
+
+  # Records what would be rendered, so that no ImageMagick is needed.
+  def fake_rendering
+    allow_any_instance_of(Shellfie::Renderer).to receive(:render) do |renderer, path, **|
+      File.write(path, renderer.config.lines.first.output)
+    end
+  end
+
+  def sequence(config, output, **options)
+    described_class.new(config).generate(output, format: 'png-sequence', **options)
+    timeline = JSON.parse(File.read(File.join(output, 'timeline.json')))
+    timeline['frames'].map { |frame| [File.read(File.join(output, frame['file'])), frame['delay_ms']] }
+  end
+
+  around { |example| Dir.mktmpdir('shellfie-playback') { |dir| Dir.chdir(dir) { example.run } } }
+
+  describe 'PNG sequences' do
+    before { fake_rendering }
+
+    it 'follows the direction, loop offset, and playback speed' do
+      {
+        {} => [%w[frame0 frame1 frame2], [10, 20, 30]],
+        { direction: 'reverse' } => [%w[frame2 frame1 frame0], [30, 20, 10]],
+        { direction: 'ping_pong' } => [%w[frame0 frame1 frame2 frame1], [10, 20, 30, 20]],
+        { loop_offset: 2 } => [%w[frame2 frame0 frame1], [30, 10, 20]],
+        { playback_speed: 2 } => [%w[frame0 frame1 frame2], [5.0, 10.0, 15.0]]
+      }.each do |animation, (names, delays)|
+        expect(sequence(config([10, 20, 30], animation: animation), 'out')).to eq(names.zip(delays)), animation.inspect
+      end
+      expect(sequence(config([10, 20], animation: { direction: 'ping_pong' }), 'out')).to eq([['frame0', 10], ['frame1', 20]])
+      expect { sequence(config([10, 20], animation: { loop_offset: 2 }), 'out') }
+        .to raise_error(Shellfie::ValidationError, /less than the 2 rendered frames/)
+    end
+
+    it 'replaces earlier sequences and empty directories but nothing else' do
+      Dir.mkdir('empty')
+      expect(sequence(config([10]), 'empty').size).to eq(1)
+      expect(sequence(config([10, 20]), 'a/b/out').size).to eq(2)
+      expect(sequence(config([10]), 'a/b/out').size).to eq(1)
+      expect(Dir.children('a/b/out')).to contain_exactly('frame_0000.png', 'timeline.json')
+      expect(Dir.children('a/b')).to eq(['out'])
+
+      { 'frame_0000.png' => 'no timeline', 'notes.txt' => 'other file' }.each do |name, reason|
+        Dir.mkdir(reason)
+        File.write(File.join(reason, name), 'keep')
+        File.write(File.join(reason, 'timeline.json'), '{}') if name == 'notes.txt'
+        expect { sequence(config([10]), reason) }.to raise_error(Shellfie::FileSystemError, /non-Shellfie/)
+        expect(File.read(File.join(reason, name))).to eq('keep')
+      end
+    end
+
+    it 'keeps the earlier sequence when the new one cannot be put in place' do
+      sequence(config([10]), 'out')
+      allow(File).to receive(:rename).and_wrap_original do |original, from, to|
+        raise Errno::EACCES if to == 'out' && !from.end_with?('-previous')
+
+        original.call(from, to)
+      end
+
+      expect { sequence(config([10, 20]), 'out') }.to raise_error(Errno::EACCES)
+      expect(Dir.children('out')).to contain_exactly('frame_0000.png', 'timeline.json')
+      expect(Dir.children('.')).to eq(['out'])
+    end
+
+    it 'makes the directory readable like any other' do
+      skip 'Windows has no POSIX permissions' if Gem.win_platform?
+
+      Dir.mkdir('plain')
+      sequence(config([10]), 'out')
+      expect(File.stat('out').mode).to eq(File.stat('plain').mode)
+    end
+
+    it 'removes its temporary files' do
+      directories = []
+      allow(Dir).to receive(:mktmpdir).and_wrap_original { |original, *args, &block| original.call(*args, &block).tap { |dir| directories << dir } }
+
+      sequence(config([10]), 'out')
+      expect(directories.size).to be >= 2
+      expect(directories.select { |dir| Dir.exist?(dir) }).to eq([])
+    end
+  end
+
+  it 'limits frames, encoded frames, pixels, and temporary data' do
+    fake_rendering
+    # Two frames without a shadow.
+    geometry = Shellfie::Renderer.new(config([10])).estimate(shadow: false)
+    pixels = geometry[:canvas_width] * geometry[:canvas_height] * 2
+    render = ->(limits, delays = [500, 500]) { sequence(config(delays, animation: { framerate: 10 }, limits: limits), 'out', shadow: false).size }
+
+    expect(render.call({ max_render_frames: 10, max_total_pixels: pixels, max_temp_bytes: pixels * 4 })).to eq(2)
+    expect { render.call({ max_render_frames: 1 }) }.to raise_error(Shellfie::ResourceLimitError, /generate 2 frames \(max 1\)/)
+    expect { render.call({ max_render_frames: 9 }) }.to raise_error(Shellfie::ResourceLimitError, /encode 10 frames \(max 9\)/)
+    expect { render.call({ max_total_pixels: pixels - 1 }) }
+      .to raise_error(Shellfie::ResourceLimitError, /too large \(#{pixels} pixels, max #{pixels - 1}\)/)
+    expect { render.call({ max_temp_bytes: (pixels * 4) - 1 }) }
+      .to raise_error(Shellfie::ResourceLimitError, /too large \(#{pixels * 4} bytes/)
+  end
+
+  it 'warns when an animation has more frames than expected' do
+    fake_rendering
+    expect { sequence(config([10, 20], animation: { max_frames: 1 }), 'out') }
+      .to output(/generate 2 frames \(max_frames is 1\)/).to_stderr
+    expect { sequence(config([10, 20], animation: { max_frames: 2 }), 'out') }.not_to output.to_stderr
+  end
+
+  it 'merges only frames that look the same' do
+    fake_rendering
+    frames = %w[a a b a].map { |text| Shellfie::Frame.new(screen: [text], delay: 10) }
+    merged = Shellfie::Config.new(animation: { final_delay: 5 }, frames: frames)
+    expect(sequence(merged, 'out')).to eq([['a', 20], ['b', 10], ['a', 15]])
+  end
+
+  it 'encodes videos with the configured timing' do
+    fake_rendering
+    allow(Shellfie::DependencyChecker).to receive_messages(ensure_ffmpeg: nil, ffmpeg_path: 'ffmpeg')
+    encoded = nil
+    allow(Shellfie::Animation::FFmpegEncoder).to receive(:encode) do |images, path, **options|
+      encoded = [images.map { |image| image[:delay] }, options]
+      File.write(path, 'video')
+    end
+
+    %w[mp4 webm apng].each do |format|
+      animation = { framerate: 12, playback_speed: 2, loop_count: 3, apng_prediction: 'mixed' }
+      described_class.new(config([10, 20], animation: animation)).generate("out.#{format}")
+      expect(encoded).to eq([[10, 20], { format: format, command: 'ffmpeg', framerate: 12, playback_speed: 2.0, loop: false,
+                                         loop_count: 3, apng_prediction: 'mixed' }])
+      expect(File.read("out.#{format}")).to eq('video')
+    end
+  end
+
+  it 'writes animations to an IO' do
+    fake_rendering
+    allow_any_instance_of(described_class).to receive(:combine_to_animation) { |_, _, path, **| File.binwrite(path, 'gif') }
+    io = StringIO.new
+    described_class.new(config([10])).generate('-', format: 'gif', io: io)
+    expect(io.string).to eq('gif')
+
+    described_class.new(config([10, 30], animation: { playback_speed: 2 })).generate('-', format: 'svg', io: io)
+    expect(io.string).to include('shellfie-frames 0.02s')
+  end
+
+  it 'encodes GIF timing and loops and keeps every frame of slow animations' do
+    skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
+
+    identify = lambda do |config|
+      described_class.new(config).generate('out.gif', shadow: false)
+      delays = MiniMagick::Image.open('out.gif').layers.map { |layer| Integer(layer['%T']) }
+      [delays, File.binread('out.gif')[/NETSCAPE2\.0\x03\x01(..)/mn, 1]&.unpack1('v')]
+    end
+
+    expect(identify.call(config([100, 250], animation: { loop: true }))).to eq([[10, 25], 0])
+    expect(identify.call(config([100, 250], animation: { playback_speed: 0.5, loop_count: 4 })))
+      .to match([[20, 50], be_between(3, 4)])
+    # 1 ms frames cannot be shown in 10 ms ticks: the last frame of each tick wins.
+    expect(identify.call(config([1] * 24)).first.sum).to eq(2)
+  end
+end

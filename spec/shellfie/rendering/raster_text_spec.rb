@@ -1,0 +1,138 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'mini_magick'
+require 'tmpdir'
+require 'shellfie/dependency_checker'
+require 'shellfie/rendering/chrome_cache'
+
+RSpec.describe 'raster text and layers', :integration do
+  before { skip 'ImageMagick is not available' unless Shellfie::DependencyChecker.imagemagick_available? }
+
+  def config(output, window: {}, **options)
+    Shellfie::Config.new(
+      headless: true, window: { width: 800, padding: 0, exact_size: true }.merge(window), font: { size: 20, line_height: 2.0 },
+      colors: { background: '#000000', foreground: '#ffffff', border: '#000000' },
+      lines: Array(output).map { |text| Shellfie::Line.new(output: text) }, **options
+    )
+  end
+
+  def pixels(config, cache: nil, channels: 'RGB', **options)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'out.png')
+      Shellfie::Renderer.new(config, chrome_cache: cache).render(path, shadow: false, **options)
+      MiniMagick::Image.open(path).get_pixels(channels)
+    end
+  end
+
+  # The columns, or rows, that contain anything but the black background. A cell is 12 pixels wide.
+  def lit_columns(rows)
+    rows.transpose.each_index.select { |x| rows.any? { |row| row[x].max > 60 } }
+  end
+
+  def lit_rows(rows)
+    rows.each_index.select { |y| rows[y].any? { |pixel| pixel.max > 60 } }
+  end
+
+  it 'keeps long text and text after spaces on the cell grid' do
+    long = lit_columns(pixels(config('M' * 60)))
+    expect(long.min).to be_between(0, 3)
+    expect(long.max).to be_between((59 * 12) + 6, (60 * 12) + 1)
+
+    indented = lit_columns(pixels(config("#{' ' * 59}M")))
+    expect(indented.min).to be_between((59 * 12) - 1, (59 * 12) + 4)
+    expect(indented.max).to be_within(1).of(long.max)
+    expect(lit_columns(pixels(config("  \e[1m  \e[0m    ")))).to eq([])
+  end
+
+  it 'places text after wide and combined characters on its own cell' do
+    { '日本' => 4, 'éé' => 2, "e\u0301" => 1, "\u{1f600}" => 2, "\u{1f1ef}\u{1f1f5}a" => 3 }.each do |text, cells|
+      columns = lit_columns(pixels(config("#{text}\e[8m \e[0mM")).map { |row| row[((cells + 1) * 12)..] })
+      expect(columns.min).to be_between(0, 3), text
+      expect(columns.max).to be_between(6, 13), text
+    end
+  end
+
+  it 'draws color emoji inside their two cells' do
+    renderer = Shellfie::Renderer.new(config('x'))
+    font = renderer.font_resolver.glyph_font("\u{1f600}", nil, renderer.theme.font)
+    skip 'No color emoji font is installed' unless font&.color?
+
+    image = pixels(config("  \u{1f600}"))
+    columns = lit_columns(image)
+    expect([columns.min, columns.max]).to match([be_between(24, 28), be_between(43, 48)])
+    expect(lit_rows(image)).to all(be_between(0, 30))
+    expect(image.flatten(1).any? { |red, _, blue| red - blue > 100 }).to be(true)
+  end
+
+  it 'draws bold text heavier and italic text slanted' do
+    ink = ->(output) { pixels(config(output)).flatten.sum }
+    expect(ink.call("\e[1mMMMM")).to be > ink.call('MMMM') * 1.05
+
+    lean = lambda do |output|
+      image = pixels(config(output))
+      rows = lit_rows(image)
+      center = ->(y) { lit_columns([image[y]]).then { |columns| columns.sum / columns.size.to_f } }
+      center.call(rows.first + 2) - center.call(rows.last - 2)
+    end
+    expect(lean.call('|')).to be_within(0.5).of(0)
+    expect(lean.call("\e[3m|")).to be > 1.5
+  end
+
+  it 'draws titles, buttons, and borders in proportion to the scale' do
+    %w[macos ubuntu windows].each do |theme|
+      framed = Shellfie::Config.new(
+        theme: theme, title: 'MMMM', window: { width: 400, exact_size: true }, lines: [Shellfie::Line.new(output: ' ')],
+        colors: { background: '#000000', title_bar: '#000000', title_bar_border: '#000000', border: '#0000ff', title_text: '#ff0000' }
+      )
+      small, large = [1, 2].map { |scale| pixels(framed, scale: scale) }
+      expect([large.first.size, large.size]).to match([800, be_within(1).of(small.size * 2)])
+
+      bar = ->(image, scale) { image[(4 * scale)...(28 * scale)].map { |row| row[(4 * scale)...(-4 * scale)] } }
+      [[small, 1], [large, 2]].map { |image, scale| lit_columns(bar.call(image, scale)).minmax.map { |x| x / scale.to_f } }
+                              .transpose.each { |one, two| expect(two).to be_within(2).of(one) }
+
+    end
+  end
+
+  it 'draws borders as thick as the scale' do
+    framed = config(' ', window: { width: 200, exact_size: false, margin: 10 }, headless: false)
+    framed = Shellfie::Config.new(framed.to_h.merge(lines: framed.lines, colors: { background: '#000000', border: '#0000ff' }))
+    borders = [1, 2, 3].map do |scale|
+      image = pixels(framed, scale: scale)
+      image[image.size * 3 / 4].first(100).sum(&:last) / 255.0
+    end
+    expect(borders).to match([1, 2, 3].map { |width| be_within(0.6).of(width) })
+  end
+
+  it 'centers titles in the window' do
+    framed = Shellfie::Config.new(
+      theme: 'macos', title: 'MMMM', window: { width: 400, exact_size: true }, lines: [Shellfie::Line.new(output: ' ')],
+      colors: { title_bar: '#000000', title_bar_border: '#000000', title_text: '#0000ff', border: '#000000' }
+    )
+    image = pixels(framed)
+    title = image[4...28].map { |row| row.each_index.map { |x| x.between?(80, 390) && row[x][2] > 150 ? [255] : [0] } }
+    expect(lit_columns(title).minmax.sum / 2.0).to be_within(4).of(200)
+    expect(lit_rows(title).minmax.sum / 2.0).to be_within(4).of(12)
+  end
+
+  it 'draws the same image with and without the chrome cache' do
+    text = ["\e[31mone", "\e[42mtwo", 'three']
+    cache = Shellfie::Rendering::ChromeCache.new
+    [{}, { visible_lines: 2, scroll_offset: 0.5 }, { trim: true }, { background_gradient: %w[#ff0000 #0000ff], margin: 9 }]
+      .zip([false, true, true, false]) do |window, transparent|
+      options = { transparent: transparent, channels: 'RGBA' }
+      drawn = config(text, window: { width: 200, padding: 12, exact_size: false }.merge(window), theme: 'ubuntu')
+      expected = pixels(drawn, **options)
+      # The second image takes its window from the cache.
+      2.times { expect(pixels(drawn, cache: cache, **options) == expected).to be(true), "#{window} #{transparent}" }
+    end
+  ensure
+    cache&.cleanup
+  end
+
+  it 'lets the background through translucent windows' do
+    image = pixels(config(' ', window: { opacity: 0.5 }), transparent: true, channels: 'RGBA')
+    expect(image[20][400].last).to be_within(2).of(128)
+  end
+end
