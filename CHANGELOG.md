@@ -20,6 +20,10 @@
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
 - Fix charset, keypad, and private control sequences leaking into output as text.
+- Fix commands echoed twice in sessions when the shell starts slowly.
+- Fix wide characters erased when inserting cells in front of them.
+- Write SVG, HTML, and formatted configuration files with LF line endings on Windows, so `format --check` passes after `format`.
+- Fix `format --check` always failing for configuration files with non-ASCII text.
 - Fix dropped gaps and styled trailing blanks in session screens, indexed underline colors applied as backgrounds, and a crash when wide characters overlap.
 
 ### Security

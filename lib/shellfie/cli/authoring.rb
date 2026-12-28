@@ -33,7 +33,7 @@ module Shellfie
         path = @args.shift
         raise ConfigError, 'Configuration file is required' unless path
 
-        original = YAMLSafety.read_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES)
+        original = YAMLSafety.read_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES).force_encoding(Encoding::UTF_8)
         normalized = YAML.dump(
           YAMLSafety.load_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES, symbolize_names: false)
         )
@@ -52,7 +52,7 @@ module Shellfie
 
       def write_formatted(path, normalized)
         mode = File.stat(path).mode
-        temp = Tempfile.new([File.basename(path), '.tmp'], File.dirname(path))
+        temp = Tempfile.new([File.basename(path), '.tmp'], File.dirname(path), binmode: true)
         temp.write(normalized)
         temp.close
         File.chmod(mode, temp.path)

@@ -33,6 +33,17 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  it 'accepts its own formatting of non-ASCII text' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'terminal.yml')
+      File.write(path, %(lines: [{output: "日本語"}]\n), encoding: 'UTF-8')
+
+      expect { described_class.new(['format', path]).run }.to output(/Formatted/).to_stdout
+      expect(File.binread(path)).not_to include("\r")
+      expect { described_class.new(['format', path, '--check']).run }.to output(/Formatted/).to_stdout
+    end
+  end
+
   it 'watches included configuration files' do
     Dir.mktmpdir do |dir|
       included = File.join(dir, 'included.yml')

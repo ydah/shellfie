@@ -12,7 +12,7 @@ module Shellfie
       end
 
       def render(geometry, output_path, transparent: false)
-        File.write(output_path, to_svg(geometry, transparent: transparent))
+        File.binwrite(output_path, to_svg(geometry, transparent: transparent))
       end
 
       def to_svg(geometry, transparent: false)

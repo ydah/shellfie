@@ -25,7 +25,7 @@ module Shellfie
       def write(svg, geometry, output_path)
         svg = svg.sub(/\A<\?xml[^>]+>\s*/, '')
         transcript = geometry[:lines].map { |line| line[:segments].map(&:text).join }.join("\n")
-        File.write(output_path, <<~HTML)
+        File.binwrite(output_path, <<~HTML)
         <!doctype html>
         <html lang="en">
         <head>
