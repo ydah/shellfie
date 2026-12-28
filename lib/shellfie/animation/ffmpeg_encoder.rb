@@ -22,10 +22,10 @@ module Shellfie
         filters = ["fps=#{framerate}"]
         codec = case format
                 when 'mp4'
-                  filters << 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+                  filters.concat(even_size(images.first[:path]))
                   %w[-c:v libx264 -pix_fmt yuv420p -movflags +faststart]
                 when 'webm'
-                  filters << 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+                  filters.concat(even_size(images.first[:path]))
                   %w[-c:v libvpx-vp9 -pix_fmt yuva420p -row-mt 1 -cpu-used 2]
                 when 'apng'
                   filters << 'format=rgba'
@@ -43,6 +43,15 @@ module Shellfie
       ensure
         list&.close!
       end
+
+      # Video needs even sizes; repeats the last column or row, because plain padding shows as a black line.
+      def self.even_size(png)
+        width, height = File.binread(png, 8, 16).unpack('N2')
+        return [] if width.even? && height.even?
+
+        ['format=gbrap', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', "fillborders=right=#{width % 2}:bottom=#{height % 2}:mode=smear"]
+      end
+      private_class_method :even_size
     end
   end
 end

@@ -1,9 +1,41 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'mini_magick'
+require 'tmpdir'
 require 'shellfie/animation/ffmpeg_encoder'
+require 'shellfie/dependency_checker'
 
 RSpec.describe Shellfie::Animation::FFmpegEncoder do
+  around { |example| Dir.mktmpdir('shellfie-ffmpeg') { |dir| Dir.chdir(dir) { example.run } } }
+
+  # Only the size of a PNG is read before ffmpeg runs.
+  def png_header(width, height)
+    File.binwrite('frame.png', "\x89PNG\r\n\x1A\n\0\0\0\rIHDR".b + [width, height].pack('N2'))
+    'frame.png'
+  end
+
+  it 'repeats the last pixels when a video needs an even size' do
+    begin
+      Shellfie::DependencyChecker.ensure_ffmpeg
+      Shellfie::DependencyChecker.ensure_imagemagick
+    rescue Shellfie::DependencyError => e
+      skip e.message
+    end
+
+    { '61x41' => '62x42', '60x41' => '60x42', '60x40' => '60x40' }.each do |size, even|
+      MiniMagick.convert { |convert| convert.merge!(['-size', size, 'xc:#5599dd', 'png32:frame.png']) }
+      %w[mp4 webm].each do |format|
+        described_class.encode([{ path: File.expand_path('frame.png'), delay: 100 }], "out.#{format}", format: format,
+                               command: Shellfie::DependencyChecker.ffmpeg_path, framerate: 10, playback_speed: 1.0, loop: false)
+        expect(system(Shellfie::DependencyChecker.ffmpeg_path, '-v', 'error', '-y', '-i', "out.#{format}", '-frames:v', '1', 'out.png')).to be(true)
+        image = MiniMagick::Image.open('out.png')
+        expect(image.dimensions.join('x')).to eq(even)
+        expect(image.get_pixels.flatten(1).uniq).to all(match([be_within(6).of(0x55), be_within(6).of(0x99), be_within(6).of(0xdd)]))
+      end
+    end
+  end
+
   it 'encodes video at the requested rate and playback speed' do
     status = instance_double(Process::Status, success?: true)
     captured = nil
@@ -13,7 +45,7 @@ RSpec.describe Shellfie::Animation::FFmpegEncoder do
     end
 
     described_class.encode(
-      [{ path: '/tmp/frame.png', delay: 1_000 }],
+      [{ path: png_header(61, 40), delay: 1_000 }],
       '/tmp/out.mp4',
       format: 'mp4',
       command: 'ffmpeg',
@@ -23,7 +55,7 @@ RSpec.describe Shellfie::Animation::FFmpegEncoder do
     )
 
     args, concat = captured
-    expect(args).to include('-vf', 'fps=24,pad=ceil(iw/2)*2:ceil(ih/2)*2', '-fps_mode', 'cfr', '-t', '0.5')
+    expect(args).to include('-vf', a_string_starting_with('fps=24,').and(including('right=1:bottom=0')), '-fps_mode', 'cfr', '-t', '0.5')
     expect(concat).to include('duration 0.5')
   end
 
@@ -95,7 +127,7 @@ RSpec.describe Shellfie::Animation::FFmpegEncoder do
     }
 
     described_class.encode(
-      [{ path: '/tmp/frame.png', delay: 0 }], '/tmp/out.mp4',
+      [{ path: png_header(60, 40), delay: 0 }], '/tmp/out.mp4',
       format: 'mp4', command: 'ffmpeg', framerate: 25, playback_speed: 1.0, loop: false
     )
 
