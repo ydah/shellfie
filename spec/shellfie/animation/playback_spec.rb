@@ -178,7 +178,8 @@ RSpec.describe Shellfie::Animation::Generator do
     screens = Array.new(20) { |index| ["\e[3#{index == 9 ? 1 : 7}mline #{index}", 'fixed', index.even? ? '' : 'MMM'] }
     screens[5] = screens[4]
     frames = screens.map { |screen| Shellfie::Frame.new(screen: screen, delay: 50) }
-    { {} => {}, { opacity: 0.2 } => {}, { margin: 8 } => { transparent: true } }.each do |window, options|
+    { {} => {}, { opacity: 0.2 } => {}, { margin: 8 } => { transparent: true, shadow: true },
+      { opacity: 0.2, margin: 8 } => { transparent: true } }.each do |window, options|
       sizes = [true, false].map do |optimize|
         config = Shellfie::Config.new(frames: frames, headless: true, window: { width: 120, padding: 5, **window },
                                       animation: { final_delay: 0, gif_optimize: optimize })

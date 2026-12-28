@@ -181,21 +181,22 @@ module Shellfie
         return encode_video(images, output_path, format) if %w[mp4 webm apng].include?(format)
 
         entries = animation_entries(images)
-        regions = changed_regions(entries) if format == 'gif' && config.animation[:gif_optimize]
+        regions = changed_regions(entries) if format == 'gif'
         palette = GIFPalette.new(config: config, theme: theme) if format == 'gif'
         Rendering::ImageMagickCommandBuilder.convert do |convert|
-          convert.dispose 'none' if format == 'gif'
+          convert.dispose(regions ? 'none' : 'background') if format == 'gif'
           convert.loop animation_loop_count
 
           entries.each_with_index do |(delay, img), index|
             convert.delay delay
-            if regions
+            if regions && config.animation[:gif_optimize]
               Rendering::ImageMagickCommandBuilder.cropped_image(convert, img[:path], regions[index], canvas: regions.first)
             else
               convert << img[:path]
             end
           end
 
+          Rendering::ImageMagickCommandBuilder.binary_alpha(convert) if format == 'gif'
           configure_animation_format(convert, format, images: entries.map(&:last), palette: palette, regions: regions)
           Rendering::ImageMagickCommandBuilder.output(convert, output_path, format: format)
         end

@@ -45,6 +45,7 @@
 - Align the window buttons of the `ubuntu` theme in SVG and HTML with raster output, and shorten long titles there too.
 - Show curly, double, dotted, and dashed underlines and underline colors in SVG and HTML, which browsers ignored.
 - Draw text with a monospace font on Windows for every theme, so that it stays on the cell grid at every font size.
+- Fix transparent GIFs, which lost the window and showed text of earlier frames.
 - Keep commands without a prompt in animations, and render animations whose delays are all zero as one frame.
 - Render again when a file changes while `watch` is rendering.
 - Report an error when a `run` or `record` output is an existing directory, instead of reporting success.

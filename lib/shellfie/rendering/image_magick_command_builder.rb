@@ -75,6 +75,11 @@ module Shellfie
           end
         end
 
+        # GIF pixels are either opaque or clear; colors have to be chosen after that is decided.
+        def binary_alpha(convert)
+          convert.merge!(%w[-channel A -threshold 50% +channel])
+        end
+
         def point(convert, x, y)
           draw(convert, "point #{x},#{y}")
         end

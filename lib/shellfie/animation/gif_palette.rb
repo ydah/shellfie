@@ -56,6 +56,7 @@ module Shellfie
         @command_builder.convert do |convert|
           sampled_images(images, regions).each { |image| convert << image[:path] }
           regions&.zip(images) { |region, image| @command_builder.cropped_image(convert, image[:path], region, canvas: regions.first) }
+          @command_builder.binary_alpha(convert)
           convert << '+repage'
           convert.append
           convert << '+dither'
