@@ -147,6 +147,10 @@ module Shellfie
         validate_sequence_artifacts(resolved_outputs, paths)
         validate_session_input_collision(paths, input_path)
 
+        sequences = resolved_outputs.filter_map { |path, format, _output| path if format == 'png-sequence' }
+        directory = (paths - sequences).find { |path| File.directory?(path) }
+        raise FileSystemError, "Output path is a directory: #{directory}" if directory
+
         paths.each { |path| ensure_output_writable(path, options) }
         validate_session_transparency(resolved_outputs, options)
       end

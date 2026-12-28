@@ -3,11 +3,14 @@
 require 'fileutils'
 require 'tempfile'
 require 'tmpdir'
+require_relative 'errors'
 
 module Shellfie
   module OutputWriter
     class << self
       def write(path, extension:, io: nil)
+        raise FileSystemError, "Output path is a directory: #{path}" if !stdout?(path) && File.directory?(path)
+
         FileUtils.mkdir_p(output_directory(path)) unless stdout?(path)
         temp = Tempfile.new(['shellfie', ".#{extension}"], output_directory(path), binmode: true)
         temp.close

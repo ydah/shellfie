@@ -49,6 +49,14 @@ RSpec.describe Shellfie::OutputWriter do
     end
   end
 
+  it 'does not write into a directory that has the name of the output' do
+    Dir.mktmpdir('shellfie-output-writer-spec') do |dir|
+      expect { |block| described_class.write(dir, extension: 'txt', &block) }
+        .to raise_error(Shellfie::FileSystemError, "Output path is a directory: #{dir}")
+      expect(Dir.children(dir)).to eq([])
+    end
+  end
+
   it 'keeps an existing output intact when generation fails' do
     Dir.mktmpdir('shellfie-output-writer-spec') do |dir|
       output = File.join(dir, 'output.txt')

@@ -70,6 +70,8 @@ RSpec.describe Shellfie::CLI do
       [1, 'conflicts with a PNG sequence directory'],
     [%w[run session.yml --force], { outputs: [{ path: 'full', format: 'png-sequence' }] }] =>
       [5, 'Refusing to replace a non-Shellfie directory'],
+    [%w[run session.yml --force], { outputs: [{ path: 'full', format: 'svg' }] }] => [5, 'Output path is a directory'],
+    [%w[record session.yml --cassette full --force], {}] => [5, 'Output path is a directory'],
     [%w[run session.yml -o a.jpg], {}] => [2, 'format must be one of'],
     [%w[run session.yml -o a.svg --color-scheme nope], {}] => [2, 'Invalid color_scheme'],
     [%w[run session.yml -o a.svg --yaml x.yml], {}] => [1, 'invalid option: --yaml'],
@@ -113,6 +115,12 @@ RSpec.describe Shellfie::CLI do
     expect(times(File.read('sub/all.cast'))).to eq([0.0, 0.5, 2.0])
 
     expect(shellfie('run', 'sub/session.yml', '--force', '--quiet')).to eq([0, '', ''])
+  end
+
+  it 'reports captures the session never reached instead of rendering the whole session' do
+    session(steps: [{ run: 'ls' }, { capture: 'late' }], outputs: [{ path: 'late.svg', capture: 'late' }])
+    expect(shellfie('run', 'session.yml')).to match([1, '', include('Unknown capture: late')])
+    expect(File).not_to exist('late.svg')
   end
 
   it 'prefers the output and appearance options over the session file' do
