@@ -58,11 +58,16 @@ RSpec.describe Shellfie::CLI do
     it 'completes commands, options, and values in PowerShell' do
       calls = completions.keys.map do |words|
         line = words.join(' ')
-        "'>' + (([Management.Automation.CommandCompletion]::CompleteInput('#{line}', #{line.size}, $null)." \
+        "'result:' + (([Management.Automation.CommandCompletion]::CompleteInput('#{line}', #{line.size}, $null)." \
           "CompletionMatches | Where-Object ResultType -ne 'ProviderItem' | ForEach-Object CompletionText) -join ' ')"
       end
-      output, = run_shell('pwsh', '-NoProfile', '-NonInteractive', '-Command', '-', [completion('powershell'), *calls, ''].join("\n"))
-      expect(output.lines(chomp: true).grep(/^>/).map { |line| line.delete_prefix('>').split }).to eq(completions.values)
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, 'completion.ps1')
+        File.write(path, [completion('powershell'), *calls].join("\n"))
+        output, = run_shell('pwsh', '-NoProfile', '-NonInteractive', '-File', path, '')
+        results = output.gsub(/\e\[[?\d;]*[a-zA-Z]/, '').scan(/^result:(.*)$/).map { |(line)| line.split }
+        expect(results).to eq(completions.values), output.inspect
+      end
     end
 
     it 'prints valid zsh and fish scripts' do
