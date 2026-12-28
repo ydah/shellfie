@@ -91,7 +91,7 @@ module Shellfie
         options = { loop_count: animation_loop_count.nonzero?, transparent: transparent }
         OutputWriter.write(output_path, extension: extension, io: io) do |temporary_path|
           if extension == 'svg'
-            File.write(temporary_path, Rendering::SVGRenderer.new(config: config, theme: theme).animated_svg(frames, **options))
+            File.binwrite(temporary_path, Rendering::SVGRenderer.new(config: config, theme: theme).animated_svg(frames, **options))
           else
             Rendering::HTMLRenderer.new(config: config, theme: theme).render_animation(frames, temporary_path, **options)
           end

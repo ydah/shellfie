@@ -20,6 +20,7 @@
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
 - Fix charset, keypad, and private control sequences leaking into output as text.
+- Stop `doctor` from failing when ImageMagick lacks SVG support, which rendering never uses.
 - Fix commands echoed twice in sessions when the shell starts slowly.
 - Fix wide characters erased when inserting cells in front of them.
 - Write SVG, HTML, and formatted configuration files with LF line endings on Windows, so `format --check` passes after `format`.

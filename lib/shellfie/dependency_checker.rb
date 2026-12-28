@@ -127,7 +127,7 @@ module Shellfie
       end
 
       def required_formats
-        %w[PNG GIF WEBP SVG]
+        %w[PNG GIF WEBP]
       end
 
       def render_smoke_test_passes?
