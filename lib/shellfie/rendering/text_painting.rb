@@ -186,7 +186,13 @@ module Shellfie
         if segment.underline
           y = baseline + (geometry[:scaled_font_size] * 0.12).ceil
           dash = { dotted: [line_width, line_width * 2], dashed: [line_width * 3, line_width * 2] }[segment.underline_style]
-          ImageMagickCommandBuilder.line(convert, x, y, x + width, y, dash: dash)
+          if segment.underline_style == :curly
+            convert.strokewidth [line_width / 2.0, 1].max
+            ImageMagickCommandBuilder.wave(convert, x, y + (line_width / 2.0), width, line_width)
+            convert.strokewidth line_width
+          else
+            ImageMagickCommandBuilder.line(convert, x, y, x + width, y, dash: dash)
+          end
           if segment.underline_style == :double
             ImageMagickCommandBuilder.line(convert, x, y + (line_width * 2), x + width,
                                            y + (line_width * 2))

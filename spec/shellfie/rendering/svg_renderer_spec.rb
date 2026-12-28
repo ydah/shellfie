@@ -139,8 +139,8 @@ RSpec.describe 'SVG output' do
   it 'pins runs of text to the cell grid' do
     svg = render(output: "ab\e[1mcd日e")
 
-    expect(svg).to match(/<text x="30.0" textLength="12.0" y="68" xml:space="preserve"[^>]*>ab</)
-    expect(svg).to include('<tspan x="42.0" textLength="12.0">cd</tspan><tspan x="54.0">日</tspan><tspan x="66.0">e</tspan>')
+    expect(svg).to match(/<text x="30.0" textLength="12.0" lengthAdjust="spacingAndGlyphs" y="68" xml:space="preserve"[^>]*>ab</)
+    expect(svg).to include('<tspan x="42.0" textLength="12.0" lengthAdjust="spacingAndGlyphs">cd</tspan><tspan x="54.0">日</tspan><tspan x="66.0">e</tspan>')
     expect(render(output: "a\e[44m日本", window: { ambiguous_width: 2 })).to match(/<rect x="36.0" y="58" width="24.0" height="20" fill="#000004"/)
   end
 

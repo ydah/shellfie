@@ -52,6 +52,13 @@ module Shellfie
           draw(convert, "#{"stroke-dasharray #{dash.join(' ')} " if dash}line #{x1},#{y1} #{x2},#{y2}")
         end
 
+        # Draws whole half waves of about twice the height, so that the wave ends with the text.
+        def wave(convert, x, y, width, height)
+          count = [(width / (height * 2.0)).round, 1].max
+          step = width.fdiv(count).round(3)
+          draw(convert, "path 'M #{x},#{y} q #{step / 2},#{-height * 2} #{step},0#{" t #{step},0" * (count - 1)}'")
+        end
+
         def lines(convert, lines)
           return if lines.empty?
 

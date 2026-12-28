@@ -255,7 +255,7 @@ module Shellfie
           left = (x + (cells * geometry[:scaled_font_size] * 0.6)).round(2)
           width = run.sum { |grapheme| Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width]) }
           cells += width
-          fit = %( textLength="#{(width * geometry[:scaled_font_size] * 0.6).round(2)}") if run.size > 1
+          fit = %( textLength="#{(width * geometry[:scaled_font_size] * 0.6).round(2)}" lengthAdjust="spacingAndGlyphs") if run.size > 1
           [%(x="#{left}"#{fit}), escape(run.join)]
         end
       end

@@ -89,6 +89,18 @@ RSpec.describe 'raster text and layers', :integration do
     expect(periods).to eq([[12], [20]])
   end
 
+  it 'draws curly underlines as waves and keeps other lines straight' do
+    base = config(["\e[4:3;9m#{' ' * 30}\e[0m"])
+    image = pixels(Shellfie::Config.new(base.to_h.merge(lines: base.lines, font: { size: 40, line_height: 2.0 })))
+    strike, wave = image[10, 25], image[40, 30]
+    middle = ->(rows, x) { (lit = rows.each_index.select { |y| rows[y][x].max > 127 }).sum.fdiv(lit.size) }
+
+    expect((10..700).step(5).map { |x| middle.call(strike, x) }.minmax.reduce(:-).abs).to be < 1
+    expect(lit_rows(strike).size).to be_between(4, 5)
+    expect((10..700).map { |x| middle.call(wave, x) }.minmax.reduce(:-).abs).to be_between(5, 9)
+    expect(lit_columns(wave).max).to be_within(2).of(720)
+  end
+
   it 'draws window icons of ten pixels around the button centers' do
     framed = Shellfie::Config.new(
       theme: 'windows', title: '', window: { width: 400, exact_size: true }, lines: [Shellfie::Line.new(output: ' ')],

@@ -12,7 +12,8 @@ module Shellfie
 
       def build(lines, scale:, shadow:)
         font_config = @theme.font
-        line_height = font_config[:size] * font_config[:line_height]
+        # Lines are drawn on whole pixels, so the window has to be measured with the same height.
+        line_height = (font_config[:size] * font_config[:line_height] * scale).ceil.fdiv(scale)
         display_lines, visible_count = display_lines(lines, font_config, line_height)
         total_height = @config.window[:height] || (title_bar_height + ([visible_count,
                                                                         1].max * line_height) + (padding * 2))
@@ -63,7 +64,7 @@ module Shellfie
           scaled_width: (width * scale).to_i,
           scaled_height: (total_height * scale).ceil,
           scaled_padding: (padding * scale).to_i,
-          scaled_line_height: (line_height * scale).ceil,
+          scaled_line_height: (line_height * scale).round,
           scaled_font_size: (font_config[:size] * scale).to_i,
           scaled_title_bar: (title_bar_height * scale).to_i,
           scaled_radius: (corner_radius * scale).to_i,

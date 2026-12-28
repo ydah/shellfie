@@ -46,6 +46,8 @@
 - Align the window buttons of the `ubuntu` theme in SVG and HTML with raster output, and shorten long titles there too.
 - Show curly, double, dotted, and dashed underlines and underline colors in SVG and HTML, which browsers ignored.
 - Draw text with a monospace font on Windows for every theme, so that it stays on the cell grid at every font size.
+- Keep the bottom padding of windows with many lines, whose last lines ran over the border.
+- Draw curly underlines as waves in raster output, and keep underlines connected in SVG when the viewer lacks the font.
 - Remove the black line at the right or bottom edge of MP4 and WebM videos with an odd size.
 - Fix transparent GIFs, which lost the window and showed text of earlier frames.
 - Keep commands without a prompt in animations, and render animations whose delays are all zero as one frame.
