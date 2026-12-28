@@ -419,7 +419,10 @@ RSpec.describe Shellfie::CLI do
       expect(File.read('messy.yml')).to eq("lines: [{output: ok}]\n")
 
       expect(exit_status('format', 'messy.yml')).to eq(0)
-      expect(exit_status('format', 'messy.yml', '--check')).to eq(0)
+      expect(File.read('messy.yml')).to eq("---\nlines:\n- output: ok\n")
+
+      File.binwrite('tidy.yml', "---\nlines:\n- output: ok\n")
+      expect(exit_status('format', 'tidy.yml', '--check')).to eq(0)
     end
 
     def exit_status(*args)
@@ -443,7 +446,7 @@ RSpec.describe Shellfie::CLI do
       described_class.new(['generate', 'config.yml', '-o', 'file.svg', '--quiet']).run
       stdout = capture_stdout { described_class.new(['generate', 'config.yml', '-o', '-', '--format', 'svg']).run }
 
-      expect(stdout).to eq(File.read('file.svg'))
+      expect(stdout.b).to eq(File.binread('file.svg'))
       expect(Dir.children('.')).to contain_exactly('config.yml', 'file.svg')
     end
 
