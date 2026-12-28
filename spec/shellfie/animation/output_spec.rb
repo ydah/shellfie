@@ -43,7 +43,6 @@ RSpec.describe 'animation output support' do
   end
 
   it 'accepts APNG as an animated CLI format' do
-    cli = Shellfie::CLI.new(['generate', 'config.yml', '-o', 'out.apng', '--format', 'apng', '--quiet'])
     config = Shellfie::Config.new(frames: [Shellfie::Frame.new(output: 'ok')])
     generator = instance_double(Shellfie::Animation::Generator, generate: 'out.apng')
 
@@ -52,7 +51,10 @@ RSpec.describe 'animation output support' do
     allow(Shellfie::DependencyChecker).to receive(:ensure_ffmpeg)
     expect(Shellfie::Animation::Generator).to receive(:new).and_return(generator)
 
-    cli.run
+    Dir.mktmpdir do |dir|
+      output = File.join(dir, 'out.apng')
+      Shellfie::CLI.new(['generate', 'config.yml', '-o', output, '--format', 'apng', '--quiet']).run
+    end
   end
 
   it 'applies theme GIF palettes through a remap image' do

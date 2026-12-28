@@ -19,6 +19,12 @@ RSpec.configure do |config|
 
   config.default_formatter = 'doc' if config.files_to_run.one?
 
+  config.around do |example|
+    example.run
+  rescue SystemExit => e
+    raise "example exited the process with status #{e.status}"
+  end
+
   config.order = :random
   Kernel.srand config.seed
 end
