@@ -31,6 +31,20 @@ RSpec.describe Shellfie::Session::Cassette do
     )
   end
 
+  it 'fits every terminal column by default and respects a configured width' do
+    session = Shellfie::Session::Recording.new(columns: 80, rows: 2)
+    session.record("#{'x' * 79}|", visible: true)
+
+    [{}, { font: { size: 17 } }, { window: { padding: 3 } }].each do |options|
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, 'out.svg')
+        Shellfie::Renderer.new(session.render_config(theme: 'macos', options: options)).render(path)
+        expect(File.read(path)).to include("#{'x' * 79}|</text>"), options.inspect
+      end
+    end
+    expect(session.render_config(theme: 'macos', options: { window: { width: 300 } }).window[:width]).to eq(300)
+  end
+
   it 'never stores hidden terminal content' do
     session = Shellfie::Session::Recording.new(columns: 20, rows: 4)
     session.record('TOP_SECRET', visible: false, status: 0)

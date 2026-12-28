@@ -35,11 +35,12 @@ module Shellfie
       end
 
       def render_config(theme:, options: {}, animated: false, lines: nil)
+        font = options.fetch(:font, {})
         base = {
           theme: theme,
           title: @title,
-          window: options.fetch(:window, {}),
-          font: options.fetch(:font, {}),
+          window: fit_columns(options.fetch(:window, {}), theme: theme, font: font),
+          font: font,
           animation: options.fetch(:animation, {}),
           headless: options.fetch(:headless, false)
         }
@@ -59,7 +60,7 @@ module Shellfie
         {
           'version' => 1,
           'title' => @title,
-          'window' => { 'width' => screen.columns * 8, 'visible_lines' => screen.rows },
+          'window' => { 'width' => fit_columns({}, theme: 'macos', font: {})[:width], 'visible_lines' => screen.rows },
           'frames' => frames
         }
       end
@@ -77,6 +78,14 @@ module Shellfie
       end
 
       private
+
+      def fit_columns(window, theme:, font:)
+        return window if window[:width]
+
+        config = Shellfie::Config.new(theme: theme, font: font, window: window)
+        content_width = (screen.columns * Themes::Registry.resolve(config).font[:size] * 0.6).ceil
+        window.merge(width: [content_width + (config.window[:padding] * 2), config.window[:width]].max)
+      end
 
       def animated_render_config(base, lines)
         raise ValidationError, 'Captured screens cannot be rendered as animations' if lines
