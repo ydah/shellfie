@@ -178,12 +178,33 @@ RSpec.describe Shellfie::CLI do
       progress = 'printf "1%%\n2%%\n\033[2A\033[Jdone\n"; seq 1 9'
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--head', '2', '--tail', '1', '--', 'sh', '-c', progress)[1].lines.drop(1).join)
         .to eq("done\n1\n... 7 lines omitted ...\n9\n")
-      expect(shellfie('run', 'session.yml', '--tail', '1')).to eq([1, '', "Error: --head and --tail require a command after --\n"])
+      expect(shellfie('run', 'session.yml', '--tail', '1')).to eq([1, '', "Error: --head, --tail, and --idle-time-limit require a command after --\n"])
     end
 
-    it 'types the command in animations' do
-      expect(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--', 'echo', 'hi').then { |_, out, _| JSON.parse(out)['events'] })
-        .to match([include('type' => 'echo hi'), include('output' => 'hi')])
+    it 'types the command and plays the output with its timing in animations' do
+      script = 'printf "日\346\234"; sleep 0.4; printf "\254\r\n50%%"; sleep 0.4; printf "\r\033[Kdone\n"'
+      events = JSON.parse(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--', script)[1])['events']
+      expect(events.first).to include('prompt' => '$ ', 'type' => script)
+      expect(events.drop(1).map { |event| event['screen'].last }).to eq(%w[日 50% done])
+      expect(events.drop(1).map { |event| event['delay'] }).to match([be_between(300, 2_000), be_between(300, 2_000), be < 300])
+
+      cast = shellfie('run', '-o', '-', '--format', 'cast', '--title', 'T', '--idle-time-limit', '0.2', '--', 'echo a; sleep 0.6; echo b')[1]
+      expect(JSON.parse(cast.lines.first)).to include('title' => 'T', 'width' => 100)
+      expect(cast.lines.drop(1).map { |line| JSON.parse(line) })
+        .to match([[0.0, 'o', "$ echo a; sleep 0.6; echo b\r\na\r\n"], [be_between(0.15, 0.45), 'o', "b\r\n"], [anything, 'o', '']])
+    end
+
+    it 'fits the window to every screen, also when one is empty' do
+      expect(shellfie('run', '-o', 'out.svg', '--animate', '--quiet', '--no-shadow', '--',
+                      "printf '#{'x' * 90}'; sleep 0.3; clear; sleep 0.3; echo hi")).to eq([0, '', ''])
+      svg = File.read('out.svg')
+      expect(svg).to include('x' * 90, '>hi<')
+      expect(svg[/<svg[^>]* width="(\d+)"/, 1].to_i).to be_between(90 * 8.4, 160 * 8.4)
+    end
+
+    it 'keeps the requested lines in animations' do
+      events = JSON.parse(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--tail', '1', '--', 'seq 3')[1])['events']
+      expect(events.last['output']).to eq("... 2 lines omitted ...\n3")
     end
 
     it 'does not wait for background processes' do

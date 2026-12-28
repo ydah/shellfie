@@ -79,8 +79,7 @@ module Shellfie
       end
 
       # Uses fewer frames until the screens of a busy recording fit the character limit for sessions.
-      def fit_frames(events, columns, rows)
-        limit = Config::DEFAULTS[:limits][:max_characters]
+      def fit_frames(events, columns, rows, limit: Config::DEFAULTS[:limits][:max_characters])
         frames = MAX_FRAMES
         loop do
           merged = merge_frames(events, frames)

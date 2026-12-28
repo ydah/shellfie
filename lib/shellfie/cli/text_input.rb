@@ -12,7 +12,7 @@ module Shellfie
       # Sequences that move the cursor to another line or erase other lines.
       CURSOR_MOVEMENT = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc])/
       STYLE = /\e\[[\d;:]*m/
-      private_constant :PROMPT, :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :CURSOR_MOVEMENT, :STYLE
+      private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :CURSOR_MOVEMENT, :STYLE
 
       module_function
 
@@ -30,6 +30,16 @@ module Shellfie
         lines << Line.new(output: content) unless content.empty?
         fitted = fit(theme: theme || Config::DEFAULTS[:theme], lines: lines)
         animate && command ? type_command(fitted) : fitted
+      end
+
+      # Types the command, and then plays the recording in a window that fits every screen of it.
+      def play(recording, command:, theme: nil)
+        theme ||= Config::DEFAULTS[:theme]
+        screens = recording.render_config(theme: theme, animated: true).frames.map do |frame|
+          Frame.new(screen: frame.screen.join("\n").rstrip.split("\n", -1), delay: frame.delay)
+        end
+        fitted = fit(theme: theme, lines: [Line.new(output: screens.flat_map(&:screen).uniq.join("\n"))])
+        Config.new(fitted.to_h.merge(lines: [], frames: [Frame.new(prompt: PROMPT, type: command), *screens]))
       end
 
       def read(path)

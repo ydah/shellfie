@@ -188,6 +188,7 @@ module Shellfie
             opts.banner += "\n       shellfie run -o PATH [options] -- COMMAND [ARGUMENTS]" unless record
             session_output_options(opts, options)
             line_options(opts, options, 'COMMAND') unless record
+            idle_option(opts, options) unless record
             opts.on('--cassette PATH', 'Write an offline replay cassette') { |path| options.cassette = path }
             opts.on('--yaml PATH', 'Write an editable compose recording') { |path| options.yaml = path } if record
           end
@@ -197,11 +198,15 @@ module Shellfie
           ::OptionParser.new do |opts|
             opts.banner = 'Usage: shellfie replay SESSION.json|RECORDING.cast [options]'
             session_output_options(opts, options)
-            opts.on('--idle-time-limit SECONDS', Float, 'Shorten pauses longer than SECONDS') do |value|
-              raise ValidationError, 'idle time limit must be positive' unless value.positive?
+            idle_option(opts, options)
+          end
+        end
 
-              options.idle_time_limit = value
-            end
+        def idle_option(opts, options)
+          opts.on('--idle-time-limit SECONDS', Float, 'Shorten pauses longer than SECONDS') do |value|
+            raise ValidationError, 'idle time limit must be positive' unless value.positive?
+
+            options.idle_time_limit = value
           end
         end
 

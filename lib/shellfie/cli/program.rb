@@ -7,6 +7,8 @@ rescue LoadError
 end
 require 'io/console'
 require 'shellwords'
+require_relative '../session/recording'
+require_relative '../session/runner'
 
 module Shellfie
   class CLI
@@ -30,7 +32,16 @@ module Shellfie
         end.join(' ')
       end
 
-      # Returns the output and the Process::Status.
+      # Plays the events below the command. Titles and prompts are the ones of still images.
+      def recording(events, command:, title: nil, idle_limit: nil)
+        events = Terminal::Asciicast.limit_idle(events, idle_limit) if idle_limit
+        prompt = { text: "#{TextInput::PROMPT}#{command.gsub(/\r?\n/, "\r\n")}\r\n", delay: 0.0, visible: true }
+        limit = Config::DEFAULTS[:limits][:max_characters] - prompt[:text].length
+        events = Terminal::Asciicast.fit_frames([prompt, *events], COLUMNS, ROWS, limit: limit)
+        Session::Recording.new(columns: COLUMNS, rows: ROWS, title: title || 'Terminal', events: events)
+      end
+
+      # Returns what the program printed as events of a recording, and the Process::Status.
       def run(program)
         PTY.open do |terminal, child|
           child.winsize = [ROWS, COLUMNS]
@@ -50,18 +61,36 @@ module Shellfie
 
       # Background processes can keep the terminal open, so the end of the program counts once nothing more arrives.
       def read(terminal, waiter)
-        output = +''.b
+        output = [[now, '']]
+        size = 0
+        pending = ''.b
         loop do
           finished = !waiter.alive?
           if terminal.wait_readable(0.1)
-            output << terminal.readpartial(65_536)
-            raise ExecutionError, "Command printed more than #{Parser::MAX_INCLUDE_BYTES} bytes" if output.bytesize > Parser::MAX_INCLUDE_BYTES
+            chunk = pending + terminal.readpartial(65_536)
+            size += chunk.bytesize - pending.bytesize
+            raise ExecutionError, "Command printed more than #{Parser::MAX_INCLUDE_BYTES} bytes" if size > Parser::MAX_INCLUDE_BYTES
+
+            pending = chunk[Session::Runner::INCOMPLETE_UTF8] || ''.b
+            output << [now, chunk.byteslice(0, chunk.bytesize - pending.bytesize)]
           elsif finished
-            return output
+            break
           end
         end
+        events(output << [now, pending])
       rescue EOFError, Errno::EIO
-        output
+        events(output << [now, pending])
+      end
+
+      def events(output)
+        output.each_with_index.map do |(time, text), index|
+          following = output[index + 1]&.first || time
+          { text: text.dup.force_encoding(Encoding::UTF_8).scrub, delay: following - time, visible: true }
+        end
+      end
+
+      def now
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
 
       def stop(pid)
@@ -69,7 +98,7 @@ module Shellfie
       rescue Errno::ESRCH, Errno::EPERM
         nil
       end
-      private_class_method :read, :stop
+      private_class_method :read, :events, :now, :stop
     end
   end
 end

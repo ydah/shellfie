@@ -124,6 +124,8 @@ shellfie generate build.log --text --tail 20 -o build.png
 
 The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal 100 columns wide, so that it prints colors, and gives it no input. A single argument runs in a shell. Add `--head N`, `--tail N`, or both to shorten long output; a line shows how much was omitted. Programs that redraw progress are shown as they finish.
 
+Animated formats type the command and play its output with the original timing, scrolling after 40 lines. `--idle-time-limit SECONDS` shortens long waits, and `--playback-speed` changes the pace. With `--head` or `--tail`, the output appears at once. `-o demo.cast` writes an asciinema recording.
+
 `generate - --text` reads output from a pipe. Most programs drop colors there, so ask for them with options such as `--color=always`.
 
 ### Output Formats

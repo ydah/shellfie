@@ -12,7 +12,9 @@ module Shellfie
       private
 
       def run_session(options)
-        raise ConfigError, '--head and --tail require a command after --' if options.head || options.tail
+        if options.head || options.tail || options.idle_time_limit
+          raise ConfigError, '--head, --tail, and --idle-time-limit require a command after --'
+        end
 
         capture_live_session(options, recording: false)
       end
@@ -29,11 +31,22 @@ module Shellfie
 
         path, format, output = resolved.first
         apply_overrides(Config.new, options)
-        text, status = Program.run(@program)
+        events, status = Program.run(@program)
         warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
-        config = TextInput.config(text, command: Program.command_line(@program), theme: options.theme, animate: output[:animate],
-                                        columns: Program::COLUMNS, head: options.head, tail: options.tail)
-        write_rendered_output(apply_overrides(config, options), path, animate: output[:animate], format: format, options: options)
+        command = Program.command_line(@program)
+        animate = output[:animate]
+        cast = %w[asciicast cast].include?(format)
+        if (animate || cast) && !options.head && !options.tail
+          recording = Program.recording(events, command: command, title: options.title, idle_limit: options.idle_time_limit)
+          return write_session_cast(recording, path, format, options) if cast
+
+          config = TextInput.play(recording, command: command, theme: options.theme)
+        else
+          config = TextInput.config(events.map { |event| event[:text] }.join,
+                                    columns: Program::COLUMNS, head: options.head, tail: options.tail,
+                                    command: command, theme: options.theme, animate: animate)
+        end
+        write_rendered_output(apply_overrides(config, options), path, animate: animate, format: format, options: options)
       end
 
       def record_session(options)
