@@ -339,6 +339,19 @@ unless Gem.win_platform?
       expect(session.screen.to_s.scan('UNIQUE').size).to eq(2)
     end
 
+    it 'waits for a slow shell to start before typing' do
+      Dir.mktmpdir do |dir|
+        shell = File.join(dir, 'sh')
+        File.write(shell, "#!/bin/sh\nsleep 0.5\nexec /bin/sh \"$@\"\n", perm: 0o755)
+        config = Shellfie::Session::Config.new(
+          { version: 2, terminal: { shell: shell, columns: 80, rows: 10, timeout: 5 },
+            steps: [{ run: 'printf UNIQUE', visibility: 'visible' }] }
+        )
+
+        expect(described_class.new(config).run.screen.to_s.scan('UNIQUE').size).to eq(2)
+      end
+    end
+
     it 'replaces invalid terminal bytes instead of timing out' do
       config = Shellfie::Session::Config.new(
         { version: 2, terminal: { shell: '/bin/sh', timeout: 2 },

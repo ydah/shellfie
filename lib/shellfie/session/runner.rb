@@ -135,10 +135,21 @@ module Shellfie
       end
 
       def prepare_capture_offsets
+        @prompt_wait_offset = 0
+        wait_for_first_prompt
         wait_for_quiet(0.1)
         clear_buffer
         @recorded_offset = 0
         @prompt_wait_offset = 0
+      end
+
+      # Input sent before the shell takes over the terminal is echoed twice. Shells that ignore PS1 never print the marker.
+      def wait_for_first_prompt
+        return unless %w[sh bash dash ksh zsh].include?(File.basename(terminal[:shell]))
+
+        wait_for_prompt([parse_duration(terminal[:timeout]), 5].min)
+      rescue ExecutionError
+        nil
       end
 
       def stop_pty
