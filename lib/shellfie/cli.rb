@@ -42,6 +42,9 @@ module Shellfie
     rescue SystemCallError => e
       warn_error "Error: #{e.message}"
       exit 5
+    rescue Interrupt
+      warn_error 'Interrupted'
+      exit 130
     end
 
     private

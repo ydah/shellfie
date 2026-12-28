@@ -52,7 +52,7 @@ module Shellfie
           begin
             [read(terminal, waiter), waiter.value]
           ensure
-            stop(pid) if waiter.alive?
+            stop(pid, waiter)
           end
         end
       rescue Errno::ENOENT, Errno::EACCES
@@ -93,8 +93,14 @@ module Shellfie
         Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
 
-      def stop(pid)
+      def stop(pid, waiter)
+        return unless waiter.alive?
+
         Process.kill(:TERM, -pid)
+        return if waiter.join(1)
+
+        Process.kill(:KILL, -pid)
+        waiter.join
       rescue Errno::ESRCH, Errno::EPERM
         nil
       end

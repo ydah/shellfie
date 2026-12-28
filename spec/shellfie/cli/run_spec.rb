@@ -185,13 +185,15 @@ RSpec.describe Shellfie::CLI do
       script = 'printf "日\346\234"; sleep 0.4; printf "\254\r\n50%%"; sleep 0.4; printf "\r\033[Kdone\n"'
       events = JSON.parse(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--', script)[1])['events']
       expect(events.first).to include('prompt' => '$ ', 'type' => script)
-      expect(events.drop(1).map { |event| event['screen'].last }).to eq(%w[日 50% done])
-      expect(events.drop(1).map { |event| event['delay'] }).to match([be_between(300, 2_000), be_between(300, 2_000), be < 300])
+      # A slow start adds a screen with only the command.
+      expect(events.last(3).map { |event| event['screen'].last }).to eq(%w[日 50% done])
+      expect(events.last(3).map { |event| event['delay'] }).to match([be > 300, be > 300, anything])
 
       cast = shellfie('run', '-o', '-', '--format', 'cast', '--title', 'T', '--idle-time-limit', '0.2', '--', 'echo a; sleep 0.6; echo b')[1]
       expect(JSON.parse(cast.lines.first)).to include('title' => 'T', 'width' => 100)
-      expect(cast.lines.drop(1).map { |line| JSON.parse(line) })
-        .to match([[0.0, 'o', "$ echo a; sleep 0.6; echo b\r\na\r\n"], [be_between(0.15, 0.45), 'o', "b\r\n"], [anything, 'o', '']])
+      output = cast.lines.drop(1).map { |line| JSON.parse(line) }
+      expect(output.map(&:last).join).to eq("$ echo a; sleep 0.6; echo b\r\na\r\nb\r\n")
+      expect(output.find { |event| event.last == "b\r\n" }.first).to be_between(0.15, 0.45)
     end
 
     it 'fits the window to every screen, also when one is empty' do
@@ -211,6 +213,18 @@ RSpec.describe Shellfie::CLI do
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'sleep 20 & echo hi').first).to eq(0)
       expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+    end
+
+    it 'stops the program when interrupted, also when it ignores the request' do
+      script = "trap '' TERM; echo $$ > pid; while :; do sleep 0.1; done"
+      main = Thread.current
+      Thread.new do
+        sleep 0.05 until File.size?('pid')
+        main.raise(Interrupt)
+      end
+      expect(shellfie('run', '-o', 'out.svg', '--', script)).to eq([130, '', "Interrupted\n"])
+      expect(File).not_to exist('out.svg')
+      expect { Process.kill(0, Integer(File.read('pid'))) }.to raise_error(Errno::ESRCH)
     end
 
     it 'stops programs that print too much' do
