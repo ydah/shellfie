@@ -35,8 +35,6 @@ module Shellfie
       def feed(text)
         input = text.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         input = discard_control_prefix(input)
-        return self if input.empty? && @discarding_control
-
         input = @pending_control << input
         if @graphics_policy == 'error' && input.match?(ANSINormalization::GRAPHICS_CONTROL_PREFIX)
           raise ValidationError,
@@ -131,7 +129,6 @@ module Shellfie
       def apply_token(token)
         return write_ascii(token) if token.match?(/\A[ -~]+\z/)
         return apply_osc(token) if token.start_with?("\e]")
-        return if token.match?(/\A\e[P_^]/)
 
         match = CSI.match(token)
         return apply_control_or_text(token) unless match
@@ -146,7 +143,6 @@ module Shellfie
           return update_style
         end
 
-        @wrap_pending = false
         apply_csi(prefix, params, command)
       end
 
@@ -184,6 +180,7 @@ module Shellfie
         return change_private_mode(command, values) if prefix == '?' && %w[h l].include?(command)
         return if prefix == '?' && !%w[J K].include?(command)
 
+        @wrap_pending = false
         amount = [values.first.to_i.positive? ? values.first : 1, [@columns, @rows].max].min
         return move_cursor(command, amount) if %w[A B C D E F G I Z ` a d e].include?(command)
 

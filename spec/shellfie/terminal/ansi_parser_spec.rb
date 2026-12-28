@@ -244,5 +244,74 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
 
       expect(segments.first.foreground).to be_nil
     end
+
+    it 'turns each style on and off again' do
+      { bold: [1, 22], dim: [2, 22], italic: [3, 23], underline: [4, 24], blink: [5, 25], reverse: [7, 27],
+        conceal: [8, 28], strikethrough: [9, 29], overline: [53, 55] }.each do |attribute, (on, off)|
+        styled, plain, reset = parser.parse("\e[#{on}ma\e[#{off}mb\e[#{on}m\e[mc")
+        expect([styled, plain, reset].map(&attribute)).to eq([true, false, false]), attribute.to_s
+      end
+      expect(parser.parse("\e[6ma").first.blink).to be(true)
+      expect(parser.parse("\e[21ma\e[24mb").map { |segment| [segment.underline, segment.underline_style] })
+        .to eq([[true, :double], [false, nil]])
+    end
+
+    it 'turns colors on and off again' do
+      { foreground: [31, 39], background: [41, 49], underline_color: ['58;5;1', 59] }.each do |attribute, (on, off)|
+        styled, plain, _again, reset = parser.parse("\e[#{on}ma\e[#{off}mb\e[#{on}mc\e[0md")
+        expect([styled, plain, reset].map(&attribute)).to eq([:red, nil, nil]), attribute.to_s
+      end
+    end
+
+    it 'converts every part of the 256-color palette' do
+      { 0 => :black, 9 => :bright_red, 15 => :bright_white, 16 => '#000000', 21 => '#0000ff', 22 => '#005f00', 52 => '#5f0000',
+        231 => '#ffffff', 232 => '#080808', 255 => '#eeeeee', 256 => nil }.each do |index, color|
+        expect(parser.parse("\e[38;5;#{index}mx").first.foreground).to eq(color), index.to_s
+      end
+    end
+
+    it 'applies the codes that follow an extended color' do
+      { '38;5;1;4' => :red, '38;2;0;128;255;4' => '#0080ff', '38;4' => nil, '38;2;0;0;256;4' => nil }.each do |codes, color|
+        expect(parser.parse("\e[0;#{codes}mx").first).to have_attributes(foreground: color, underline: true), codes
+      end
+      expect(['38', '38;5', '38;2;1;2'].map { |codes| parser.parse("\e[0;#{codes}mx").first.foreground }).to all(be_nil)
+    end
+
+    it 'ignores colon forms it does not know' do
+      plain = parser.parse('x').first
+      ['4:', '4:6', '4:3:1', '9:3', '9:2::1:2:3', '38:3::1:2:3', '9:5:1', '38:6:1', '38:5:', '38:2:::1:2:3'].each do |codes|
+        expect(parser.parse("\e[0;#{codes}mx").first).to eq(plain), codes
+      end
+      expect(parser.parse("\e[38:5:1mx").first.foreground).to eq(:red)
+      expect(parser.parse("\e[0;38:2:1:2:3mx").first.foreground).to eq('#010203')
+    end
+
+    it 'keeps styles between lines unless told otherwise' do
+      parser.parse("\e[31mRed")
+
+      expect(parser.parse('still red').first.foreground).to eq(:red)
+    end
+
+    it 'keeps a link open across other OSC controls and limits its length' do
+      link_parser = described_class.new(osc_policy: 'preserve')
+      link = 'https://example.com/'.ljust(described_class::MAX_LINK_BYTES, 'x')
+
+      expect(link_parser.parse("\e]8;;#{link}\aa\e]0;title\ab").map(&:to_h)).to all(include(link: link))
+      expect(link_parser.parse("\e]8;;#{link}x\ac").first.link).to be_nil
+    end
+
+    it 'drops an oversized unfinished OSC' do
+      expect(parser.parse("a\e]8;;#{'x' * 3_000}").map(&:text)).to eq(['a'])
+      expect(parser.parse('b').map(&:text)).to eq(['b'])
+    end
+
+    it 'moves and erases inside a line' do
+      { "abcdef\e[1;3HX" => 'abXdef', "abcdef\e[;3HX" => 'abXdef', "abcdef\e[1;HX" => 'Xbcdef', "abcdef\e[HX" => 'Xbcdef',
+        "abc\e[1G\e[JX" => 'X', "abc\e[2G\e[1KX" => ' Xc', "ab\e[5G\e[1KX" => '    X', "abc\e[2G\e[1JX" => ' X',
+        "abc\e[3KX" => '   X', "ab\e[2G\e[1K" => nil, "界b\rX" => 'X b', "ab\e[9DX" => 'Xb',
+        "a\e[0CX" => 'a X', "a\aX" => 'aX' }.each do |input, text|
+        expect(described_class.new.parse(input).first&.text).to eq(text), input.inspect
+      end
+    end
   end
 end

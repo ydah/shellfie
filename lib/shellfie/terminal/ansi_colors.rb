@@ -46,14 +46,9 @@ module Shellfie
     module_function
 
       def parse_extended_color(codes, index)
-        return [index, nil] if codes[index + 1].nil?
-
         case codes[index + 1]
         when 5
-          color_index = codes[index + 2]
-          return [index, nil] unless color_index
-
-          [index + 2, color_256(color_index)]
+          [index + 2, color_256(codes[index + 2])]
         when 2
           rgb = codes.values_at(index + 2, index + 3, index + 4)
           return [index, nil] unless rgb.all? { |value| value.is_a?(Integer) && value.between?(0, 255) }

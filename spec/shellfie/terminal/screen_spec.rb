@@ -315,6 +315,12 @@ RSpec.describe Shellfie::Terminal::Screen do
     expect(screen.render_lines).to eq(["\e]8;;https://example.com\e\\link\e]8;;\e\\ no"])
   end
 
+  it 'keeps a link open across other OSC controls' do
+    screen = described_class.new(columns: 10, rows: 1).feed("\e]8;;https://example.com\aa\e]0;title\ab")
+
+    expect(screen.render_lines).to eq(["\e]8;;https://example.com\e\\ab\e]8;;\e\\"])
+  end
+
   it 'clears the other half of wide cells that are partly overwritten' do
     screen = described_class.new(columns: 10, rows: 1)
 
@@ -331,5 +337,126 @@ RSpec.describe Shellfie::Terminal::Screen do
     screen.feed("ab\e[999999999P\e[999999999@\e[999999999b\e[999999999S")
 
     expect(screen.lines).to eq([''])
+  end
+
+  # Each entry lists the input chunks, the resulting lines, and the resulting cursor row and column.
+  {
+    'returns to the primary screen state on reset' => [["\e[?1049hX\ecab\e[?1049l"], ['ab'], [0, 2]],
+    'forgets a pending wrap on reset' => [["abcdef\ecX"], ['X'], [0, 1]],
+    'forgets the repeatable character on reset' => [["a\ec\e[3b"], [''], [0, 0]],
+    'forgets the saved cursor on reset' => [["\e[3;3H\e7\ec\e8X"], ['X'], [0, 1]],
+    'cancels a pending wrap when restoring the cursor' => [["ab\e7cdef\e8X"], ['abXdef'], [0, 3]],
+    'restores the saved character set every time' => [["\e(0\e7\e8\e(Bq\e8q"], ['─'], [0, 1]],
+    'ignores controls with intermediate characters' => [["abc\e[1G\e[2 P"], ['abc'], [0, 0]],
+    'ignores controls with unknown prefixes' => [["abc\e[1G\e[>2P\e[?2P"], ['abc'], [0, 0]],
+    'cancels a pending wrap on cursor movement' => [["abcdef\e[DX"], ['abcdXf'], [0, 5]],
+    'stops backspace at the first column' => [["a\b\bX"], ['X'], [0, 1]],
+    'stops tabs at the last column' => [["\tX"], ['     X'], [0, 5]],
+    'treats malformed parameters as omitted' => [["ab\e[1:2J"], ['ab'], [0, 2]],
+    'erases with selective erase' => [["abc\e[?2J"], [''], [0, 3]],
+    'ignores highlight tracking requests' => [["a\e[1;2T"], ['a'], [0, 1]],
+    'moves one line down to the first column' => [["a\e[EX"], %w[a X], [1, 1]],
+    'stops at the last row when moving down' => [["a\e[9EX"], ['a', '', '', 'X'], [3, 1]],
+    'stops at the first row when moving up' => [["\r\na\e[9FX"], %w[X a], [0, 1]],
+    'stops absolute rows at the last row' => [["\e[2da\e[9d"], ['', 'a'], [3, 1]],
+    'stops backward tabs at the first column' => [["\e[3G\e[5Z"], [''], [0, 0]],
+    'repeats only the last character' => [["ab\e[2b"], ['abbb'], [0, 4]],
+    'repeats a non-ASCII character' => [["é\e[2b"], ['ééé'], [0, 3]],
+    'wraps text that starts in the middle of a line' => [["ab\e[mcdefgh"], %w[abcdef gh], [1, 2]],
+    'drops combining marks without a base character' => [["abcdef\r\u0301X"], ['Xbcdef'], [0, 1]],
+    'wraps before a non-ASCII character' => [['abcdefé'], %w[abcdef é], [1, 1]],
+    'wraps after a non-ASCII character in the last column' => [['abcdeéX'], %w[abcdeé X], [1, 1]],
+    'wraps a wide character that does not fit' => [['abcde界'], %w[abcde 界], [1, 2]],
+    'keeps a wide character that fits exactly' => [['abcd界'], ['abcd界'], [0, 5]],
+    'pulls a wide character back while autowrap is off' => [["\e[?7labcde界"], ['abcd界'], [0, 5]],
+    'overwrites half of a wide character with a non-ASCII one' => [["界\e[2Gé"], [' é'], [0, 2]],
+    'widens a character when an emoji selector follows' => [['❤', "\ufe0f", 'X'], ['❤️X'], [0, 3]],
+    'wraps after a character widened at the edge' => [['abcd❤', "\ufe0f", 'X'], ['abcd❤️', 'X'], [1, 1]],
+    'keeps the wrap of a character widened in the last column' => [['abcde❤', "\ufe0f", 'X'], ['abcde❤️', 'X'], [1, 1]],
+    'cancels a pending wrap on line feed' => [["abcdef\nX"], ['abcdef', '     X'], [1, 5]],
+    'keeps the column when scrolling' => [["\e[4;1Hab\nX"], ['', '', 'ab', '  X'], [3, 3]],
+    'returns to the first column when wrapping at the bottom' => [["\e[4;1Habcdefg"], ['', '', 'abcdef', 'g'], [3, 1]],
+    'returns to the first column below the scroll region' => [["\e[1;2r\e[4;1Hab\eEX"], ['', '', '', 'Xb'], [3, 1]],
+    'keeps the column below the scroll region' => [["\e[1;2r\e[4;1Hab\nX"], ['', '', '', 'abX'], [3, 3]],
+    'cancels a pending wrap on reverse index' => [["\r\nabcdef\eMX"], ['     X', 'abcdef'], [0, 5]],
+    'moves up one row on reverse index' => [["\n\n\n\eMX"], ['', '', 'X'], [2, 1]],
+    'stops reverse index above the scroll region' => [["\e[2;3r\e[H\eMX"], ['X'], [0, 1]],
+    'starts a scroll region at the first row by default' => [["1\r\n2\r\n3\r\n4\e[;3r\e[3;1H\nX"], %w[2 3 X 4], [2, 1]],
+    'moves home when setting a scroll region' => [["\r\nab\e[1;3rX"], %w[X ab], [0, 1]],
+    'ignores a reversed scroll region' => [["a\r\nb\e[3;2rX"], %w[a bX], [1, 2]],
+    'ignores a single-row scroll region' => [["a\r\nb\e[2;2rX"], %w[a bX], [1, 2]],
+    'ignores a scroll region taller than the screen' => [["a\r\nb\e[1;5rX"], %w[a bX], [1, 2]],
+    'ignores a repeated switch to the alternate screen' => [["main\e[?1049halt\e[?1049h\e[?1049l"], ['main'], [0, 4]],
+    'ignores leaving an inactive alternate screen' => [["ab\e[?1049lX"], ['abX'], [0, 3]],
+    'does not wrap on entering the alternate screen' => [["abcdef\e[?1049hX"], ['X'], [0, 1]],
+    'restores a pending wrap with the primary screen' => [["abcdef\e[?1049hX\e[?1049lY"], %w[abcdef Y], [1, 1]],
+    'uses the whole alternate screen for scrolling' => [["\e[1;2r\e[?1049h\e[2;1Ha\nb\e[4;1Hc\nd"], ['a', ' b', 'c', ' d'], [3, 2]],
+    'keeps rows below when erasing to the start of the display' => [["\e[4;1Hz\e[2;1H\e[1J"], ['', '', '', 'z'], [1, 0]],
+    'erases the display and its history' => [["ab\e[3J"], [''], [0, 2]],
+    'keeps the last column when erasing to the start of the line' => [["abcdef\e[2G\e[1K"], ['  cdef'], [0, 1]],
+    'deletes a wide character next to another one' => [["界界\e[3G\e[PX"], ['界X'], [0, 3]],
+    'does not insert lines below the scroll region' => [["1\r\n2\r\n3\r\n4\e[2;3r\e[4;1H\e[LX"], %w[1 2 3 X], [3, 1]],
+    'does not delete lines below the scroll region' => [["1\r\n2\r\n3\r\n4\e[2;3r\e[4;1H\e[MX"], %w[1 2 3 X], [3, 1]],
+    'inserts no more lines than the scroll region holds' => [["1\r\n2\r\n3\r\n4\e[2;3r\e[2;1H\e[9L"], ['1', '', '', '4'], [1, 0]],
+    'deletes no more lines than the scroll region holds' => [["1\r\n2\r\n3\r\n4\e[2;3r\e[2;1H\e[9M"], ['1', '', '', '4'], [1, 0]],
+    'keeps text before a split control sequence' => [["abc\e[", '1GX'], ['Xbc'], [0, 1]],
+    'joins a split two-byte escape' => [["ab\e", "7cd\e8X"], ['abXd'], [0, 3]],
+    'joins a split character set selection' => [["ab\e(", '0q'], ['ab─'], [0, 3]]
+  }.each do |behavior, (chunks, lines, cursor)|
+    it behavior do
+      screen = described_class.new(columns: 6, rows: 4)
+      chunks.each { |chunk| screen.feed(chunk) }
+
+      expect(screen.lines).to eq(lines)
+      expect([screen.row, screen.column]).to eq(cursor)
+    end
+  end
+
+  it 'moves between tab stops every eight columns' do
+    { "abc\t" => 8, "\e[10G\t" => 16, "\e[18G\t" => 19, "\e[10G\e[I" => 16, "\e[3I" => 19, "\e[17G\e[Z" => 8,
+      "\e[010G" => 9 }.each do |input, column|
+      expect(described_class.new(columns: 20, rows: 1).feed(input).column).to eq(column), input.inspect
+    end
+  end
+
+  it 'clamps columns on a screen taller than it is wide' do
+    { "\e[6G" => [0, 2], "\e[6d" => [5, 0], "\e[6E" => [5, 0] }.each do |input, cursor|
+      screen = described_class.new(columns: 3, rows: 6).feed(input)
+      expect([screen.row, screen.column]).to eq(cursor), input.inspect
+    end
+  end
+
+  it 'supports every alternate screen mode' do
+    [47, 1047, 1049].each do |mode|
+      screen = described_class.new(columns: 6, rows: 2).feed("main\e[?#{mode}halt")
+      expect(screen.lines).to eq(['alt'])
+      expect(screen.feed("\e[?#{mode}l").lines).to eq(['main'])
+    end
+  end
+
+  it 'reproduces every text style in rendered lines' do
+    ['1', '2', '3', '4', '21', '4:3', '4:4', '4:5', '5', '8', '7', '9', '53', '31', '94', '42', '103',
+     '38;2;1;171;255', '48;2;1;171;255', '1;2;3;4;5;8;7;9;53;31;42'].each do |codes|
+      expect(described_class.new(columns: 6, rows: 1).feed("\e[#{codes}mx").render_lines).to eq(["\e[#{codes}mx\e[0m"])
+    end
+    expect(described_class.new(columns: 6, rows: 1).feed("\e[?7mx").render_lines).to eq(['x'])
+    expect(described_class.new(columns: 6, rows: 1).render_lines).to eq([''])
+  end
+
+  it 'fills cells freed by deletion with the current background' do
+    screen = described_class.new(columns: 4, rows: 1).feed("\e[44mab\e[1G\e[P")
+
+    expect(screen.render_lines).to eq(["\e[44mb\e[0m  \e[44m \e[0m"])
+  end
+
+  it 'resumes after each discarded control string' do
+    screen = described_class.new(columns: 20, rows: 1)
+    oversized = 'x' * (described_class::MAX_PENDING_CONTROL_BYTES + 1)
+
+    screen.feed("a\ePq#{oversized}").feed("x\e\\b").feed("\ePq#{oversized}").feed('y').feed("\e\\c")
+    expect(screen.to_s).to eq('abc')
+
+    screen.feed("\e]0;#{oversized}").feed("t\ad\e\\")
+    expect(screen.to_s).to eq('abcd')
   end
 end
