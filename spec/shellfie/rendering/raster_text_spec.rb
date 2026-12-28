@@ -54,13 +54,14 @@ RSpec.describe 'raster text and layers', :integration do
   end
 
   it 'keeps text on the grid when cells are not whole pixels' do
-    small = lambda do |output|
-      base = config(output)
-      lit_columns(pixels(Shellfie::Config.new(base.to_h.merge(lines: base.lines, font: { size: 14, line_height: 2.0 }))))
+    { 14 => 8.4, 17 => 10.2 }.each do |size, cell|
+      columns = lambda do |output|
+        base = config(output)
+        lit_columns(pixels(Shellfie::Config.new(base.to_h.merge(lines: base.lines, font: { size: size, line_height: 2.0 }))))
+      end
+      expect(columns.call('M' * 75).max).to be_within(3).of(75 * cell)
+      expect(columns.call("#{' ' * 74}M").minmax).to match([be_within(2).of(74 * cell), be_within(3).of(75 * cell)])
     end
-    # A cell is 8.4 pixels wide.
-    expect(small.call('M' * 90).max).to be_within(3).of(90 * 8.4)
-    expect(small.call("#{' ' * 89}M").minmax).to match([be_within(2).of(89 * 8.4), be_within(3).of(90 * 8.4)])
   end
 
   it 'draws wide characters on the baseline inside their two cells' do

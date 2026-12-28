@@ -142,11 +142,16 @@ module Shellfie
 
       def draw_primary_run(convert, text, x, baseline, font, primary, font_size, slant)
         convert.font font if font
-        # Hinting rounds advances to whole pixels, so without correction text drifts off the cell grid.
-        kerning = primary ? ((font_size * 0.6) - (primary.advance('M') * font_size).round).round(3) : 0
-        convert.kerning kerning
+        convert.kerning(primary ? ((font_size * 0.6) - drawn_advance(primary, font_size)).round(3) : 0)
         annotate(convert, text, x, baseline, font_size, slant)
         convert.kerning 0
+      end
+
+      # ImageMagick rounds advances to whole pixels, except in its Windows builds.
+      # ponytail: assumes the official builds; measure a rendered label if others differ.
+      def drawn_advance(font, font_size)
+        advance = font.advance('M') * font_size
+        Gem.win_platform? ? advance : advance.round
       end
 
       # ImageMagick trims leading spaces, expands %-escapes, backslashes, and entities, and reads "@path" from disk.
