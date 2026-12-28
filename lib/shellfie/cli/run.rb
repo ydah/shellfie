@@ -44,6 +44,8 @@ module Shellfie
         preflight_render_dependencies(resolved_outputs.map { |_path, format, _output| format })
         raise DependencyError, 'Live sessions are not supported on native Windows' if Gem.win_platform?
 
+        apply_overrides(Config.new(theme: config.theme), options)
+
         require_relative '../session/runner'
         session = Session::Runner.new(config).run
         write_cassette(cassette_path, session, options) if cassette_path
@@ -83,8 +85,11 @@ module Shellfie
         captured_lines = capture && (session.captures[capture] || session.captures[capture.to_sym])
         raise ConfigError, "Unknown capture: #{capture}" if capture && !captured_lines
 
-        config = session.render_config(theme: theme, options: render, animated: animate, lines: captured_lines)
-        output_options = CLI::Options.new(**options.to_h.merge(output.slice(:scale, :shadow, :transparent))).freeze
+        config = apply_overrides(
+          session.render_config(theme: theme, options: render, animated: animate, lines: captured_lines), options
+        )
+        configured = output.slice(:scale, :shadow, :transparent)
+        output_options = CLI::Options.new(**configured, **options.to_h.compact).freeze
         write_rendered_output(config, path, animate: animate, format: format, options: output_options)
       end
 

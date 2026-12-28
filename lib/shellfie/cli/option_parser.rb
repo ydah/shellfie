@@ -94,6 +94,7 @@ module Shellfie
         def format_parser(options)
           ::OptionParser.new do |opts|
             opts.on('--check', 'Exit unsuccessfully if formatting differs') { options.check = true }
+            opts.on('--force', 'Format even if comments are removed') { options.force = true }
           end
         end
 
@@ -106,8 +107,8 @@ module Shellfie
 
         def watch_parser(options)
           options.interval = 0.5
-          ::OptionParser.new do |opts|
-            opts.on('-o', '--output PATH', 'Output path') { |path| options.output = path }
+          generate_parser(options).tap do |opts|
+            opts.banner = 'Usage: shellfie watch INPUT_FILE -o PATH [options]'
             opts.on('--interval SECONDS', Float, 'Polling interval') { |value| options.interval = value }
           end
         end
@@ -131,13 +132,8 @@ module Shellfie
             opts.on('-o', '--output PATH', 'Output path or {name}-{theme}-{scale}.{format} template') do |path|
               options.output = path
             end
-            opts.on('-t', '--theme NAME', 'Override theme (macos, ubuntu, windows)') { |value| options.theme = value }
-            opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
-              options.color_scheme = value
-            end
+            appearance_options(opts, options)
             opts.on('-a', '--animate', 'Render animated output') { options.animate = true }
-            opts.on('-s', '--scale FACTOR', 'Output scale (1, 2, 3)') { |value| options.scale = parse_scale(value) }
-            opts.on('-w', '--width PIXELS', Integer, 'Override width') { |value| options.width = value }
             opts.on('--preset NAME', 'readme, ogp, widescreen, standard, or vertical') do |name|
               unless Generate::ASPECT_PRESETS.key?(name)
                 raise ValidationError,
@@ -157,16 +153,10 @@ module Shellfie
               options.framerate = parse_framerate(value)
             end
             opts.on('--seed N', Integer, 'Deterministic animation seed') { |value| options.seed = parse_seed(value) }
-            opts.on('--playback-speed FACTOR', Float, 'Playback speed multiplier') do |value|
-              options.playback_speed = parse_playback_speed(value)
-            end
             opts.on('--overflow MODE', 'Line overflow mode (clip, wrap, scroll)') { |value| options.overflow = value }
             opts.on('--wrap', 'Wrap long lines') { options.wrap = true }
             opts.on('--no-wrap', 'Clip long lines') { options.wrap = false }
             opts.on('--exact-size', 'Make output canvas match the configured window size') { options.exact_size = true }
-            opts.on('--no-shadow', 'Disable shadow effect') { options.shadow = false }
-            opts.on('--transparent', 'Transparent background') { options.transparent = true }
-            opts.on('--no-header', 'Disable window header (headless mode)') { options.headless = true }
             opts.on('--format FORMAT',
                     'Output format (png, gif, svg, svg-raster, webp, apng, mp4, webm, ' \
                     'png-sequence, html, txt, ansi, json, asciicast)') do |value|
@@ -196,11 +186,26 @@ module Shellfie
           ::OptionParser.new do |opts|
             opts.banner = 'Usage: shellfie replay SESSION.json [options]'
             session_output_options(opts, options)
-            opts.on('-t', '--theme NAME', 'Render theme') { |value| options.theme = value }
           end
         end
 
+        def appearance_options(opts, options)
+          opts.on('-t', '--theme NAME', 'Override theme (macos, ubuntu, windows)') { |value| options.theme = value }
+          opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
+            options.color_scheme = value
+          end
+          opts.on('-s', '--scale FACTOR', 'Output scale (1, 2, 3)') { |value| options.scale = parse_scale(value) }
+          opts.on('-w', '--width PIXELS', Integer, 'Override width') { |value| options.width = value }
+          opts.on('--playback-speed FACTOR', Float, 'Playback speed multiplier') do |value|
+            options.playback_speed = parse_playback_speed(value)
+          end
+          opts.on('--no-shadow', 'Disable shadow effect') { options.shadow = false }
+          opts.on('--transparent', 'Transparent background') { options.transparent = true }
+          opts.on('--no-header', 'Disable window header (headless mode)') { options.headless = true }
+        end
+
         def session_output_options(parser, options)
+          appearance_options(parser, options)
           parser.on('-o', '--output PATH', 'Output path (overrides config outputs)') { |path| options.output = path }
           parser.on('--format FORMAT', 'Output format') { |value| options.format = parse_output_format(value) }
           parser.on('-a', '--animate', 'Render the captured timeline') { options.animate = true }

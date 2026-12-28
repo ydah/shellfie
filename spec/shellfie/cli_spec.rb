@@ -474,6 +474,23 @@ RSpec.describe Shellfie::CLI do
 
       expect(File.read('out.txt')).to eq("first\nsecond\n")
       expect(File.read('out.svg')).to include('Replayed</title>', '>first</text>', '>second</text>')
+
+      plain = File.read('out.svg')[/viewBox="0 0 (\d+)/, 1].to_i
+      described_class.new(['replay', 'session.json', '-o', 'styled.svg', '--color-scheme', 'nord', '--scale', '2',
+                           '--width', '700', '--no-shadow', '--no-header', '--quiet']).run
+      styled = File.read('styled.svg')
+      expect(styled).to include('#2e3440')
+      expect(styled).not_to include('>Replayed</text>')
+      expect(styled[/viewBox="0 0 (\d+)/, 1].to_i).to be > plain
+    end
+
+    it 'rejects an unknown appearance before executing a session' do
+      allow(Gem).to receive(:win_platform?).and_return(false)
+      File.write('session.yml', "version: 2\nsteps:\n  - run: touch executed\n")
+
+      expect { described_class.new(['run', 'session.yml', '-o', 'out.txt', '--theme', 'nope']).run }
+        .to output(/theme/i).to_stderr.and raise_error(SystemExit)
+      expect(File).not_to exist('executed')
     end
   end
 

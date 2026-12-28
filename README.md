@@ -141,13 +141,13 @@ Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 | `record` | Execute a session and save a cassette or editable YAML |
 | `replay` | Render a cassette without executing its commands |
 | `new` / `init` | Create or print starter configuration |
-| `format` | Normalize YAML formatting |
+| `format` | Normalize YAML formatting; refuses to drop comments without `--force` |
 | `compile` | Print the resolved configuration or session IR |
 | `validate` | Validate input as text, JSON, SARIF, or JUnit |
 | `inspect` | Show resolved settings, dimensions, fonts, and resource estimates |
 | `schema` | Print the version 1 or version 2 JSON Schema |
 | `completion` | Print bash, zsh, fish, or PowerShell completion |
-| `watch` | Regenerate when a configuration or include changes |
+| `watch` | Regenerate when a configuration or include changes; accepts the `generate` options |
 | `themes` | List available themes and color schemes |
 | `doctor` | Check media tools, formats, fonts, policies, and storage |
 | `version` | Show the installed Shellfie version |
@@ -332,6 +332,8 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--transparent` | Use a transparent background |
 | `--no-header` | Hide window chrome |
 | `--force` | Replace an existing output |
+
+`run`, `record`, and `replay` also accept `--theme`, `--color-scheme`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
 
 ### Advanced Controls
 

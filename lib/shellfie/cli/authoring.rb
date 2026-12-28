@@ -34,6 +34,7 @@ module Shellfie
         raise ConfigError, 'Configuration file is required' unless path
 
         original = YAMLSafety.read_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES).force_encoding(Encoding::UTF_8)
+        reject_comment_loss(path, original) unless options.force
         normalized = YAML.dump(
           YAMLSafety.load_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES, symbolize_names: false)
         )
@@ -42,6 +43,31 @@ module Shellfie
 
         write_formatted(path, normalized)
         puts "Formatted: #{path}"
+      end
+
+      def reject_comment_loss(path, content)
+        line = comment_line(content)
+        return unless line
+
+        raise ValidationError, "Formatting would remove the comment on line #{line} of #{path} (use --force to drop comments)"
+      end
+
+      def comment_line(content)
+        lines = content.lines(chomp: true)
+        YAML.parse_stream(content).grep(Psych::Nodes::Scalar).each do |scalar|
+          block = [Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED].include?(scalar.style)
+          first = block ? scalar.start_line + 1 : scalar.start_line
+          (first..scalar.end_line).each do |index|
+            next unless lines[index]
+
+            from = index == scalar.start_line ? scalar.start_column : 0
+            to = index == scalar.end_line ? scalar.end_column : lines[index].size
+            lines[index] = lines[index][0...from] + ('x' * (to - from)) + lines[index][to..].to_s
+          end
+        end
+        lines.index { |line| line.match?(/(\A|\s)#/) }&.succ
+      rescue Psych::SyntaxError
+        nil
       end
 
       def verify_format(path, original, normalized)
@@ -102,6 +128,9 @@ module Shellfie
         input = @args.shift
         raise ConfigError, 'Input and -o output are required' unless input && options.output
         raise ValidationError, 'interval must be positive' unless options.interval.positive?
+        raise ConfigError, '--check cannot be combined with watch' if options.check
+
+        overwrite = CLI::Options.new(**options.to_h, force: true).freeze
 
         watched = [File.realpath(input)]
         previous = nil
@@ -109,10 +138,8 @@ module Shellfie
           current = watch_snapshot(watched)
           if current != previous
             begin
-              watched = regenerate(input, options.output)
-            rescue SystemExit
-              nil
-            rescue Shellfie::Error => e
+              watched = regenerate(input, overwrite)
+            rescue Shellfie::Error, SystemCallError => e
               warn_error "Error: #{e.message}"
             end
             previous = watch_snapshot(watched)
@@ -123,11 +150,11 @@ module Shellfie
         puts 'Stopped'
       end
 
-      def regenerate(input, output)
+      def regenerate(input, options)
         version = read_configuration_version(input)
         config = version == 2 ? Session::Config.parse(input) : Parser.parse(input)
-        command = version == 2 ? 'run' : 'generate'
-        CLI.new([command, input, '-o', output, '--force']).run
+        @args = [input]
+        version == 2 ? run_session(options) : run_generate(options)
         config.source_paths
       end
 

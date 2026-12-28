@@ -7,6 +7,7 @@
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
 - Add CJK text and color emoji to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.
+- Add appearance options such as `--color-scheme`, `--scale`, `--width`, `--no-shadow`, and `--no-header` to `run`, `record`, and `replay`, and accept `generate` options in `watch`.
 - Add DEC line drawing, absolute rows, character erase, scrolling, repeat, back-tab, autowrap mode, and full reset to terminal emulation, and keep safe OSC 8 links from sessions.
 
 ### Changed
@@ -21,6 +22,7 @@
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
 - Fix charset, keypad, and private control sequences leaking into output as text.
 - Stop `doctor` from failing when ImageMagick lacks SVG support, which rendering never uses.
+- Stop `format` from silently deleting YAML comments; `--force` drops them.
 - Fix commands echoed twice in sessions when the shell starts slowly.
 - Fix wide characters erased when inserting cells in front of them.
 - Write SVG, HTML, and formatted configuration files with LF line endings on Windows, so `format --check` passes after `format`.

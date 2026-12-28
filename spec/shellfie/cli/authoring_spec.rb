@@ -33,6 +33,21 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  it 'refuses to drop comments unless forced' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'terminal.yml')
+      content = %(version: 1\nlines:\n  - output: "日本 # text"\n  - output: |\n      # text\n  - output: ok # note\n)
+      File.write(path, content, encoding: 'UTF-8')
+
+      expect { described_class.new(['format', path]).run }
+        .to output(/comment on line 6/).to_stderr.and raise_error(SystemExit)
+      expect(File.read(path, encoding: 'UTF-8')).to eq(content)
+      expect { described_class.new(['format', path, '--force']).run }.to output(/Formatted/).to_stdout
+      expect(File.read(path, encoding: 'UTF-8')).not_to include('note')
+      expect { described_class.new(['format', path, '--check']).run }.to output(/Formatted/).to_stdout
+    end
+  end
+
   it 'accepts its own formatting of non-ASCII text' do
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'terminal.yml')
@@ -50,16 +65,19 @@ RSpec.describe Shellfie::CLI do
       input = File.join(dir, 'root.yml')
       File.write(included, "title: First\n")
       File.write(input, "include: included.yml\nlines:\n  - output: ok\n")
-      cli = described_class.new(['watch', input, '-o', File.join(dir, 'out.svg'), '--interval', '0.01'])
-      generator = instance_double(described_class, run: nil)
-      expect(described_class).to receive(:new).twice.and_return(generator)
-      sleeps = 0
+      output = File.join(dir, 'out.svg')
+      cli = described_class.new(['watch', input, '-o', output, '--interval', '0.01', '--color-scheme', 'nord', '--quiet'])
+      rendered = []
       allow(cli).to receive(:sleep) do
-        sleeps += 1
-        sleeps == 1 ? File.write(included, "title: Second\n") : raise(Interrupt)
+        rendered << File.read(output)
+        raise Interrupt if rendered.size == 2
+
+        File.write(included, "title: Second\n")
+        File.utime(Time.now, Time.now + 5, included)
       end
 
       expect { cli.run }.to output(/Stopped/).to_stdout
+      expect(rendered).to match([include('First', '#2e3440'), include('Second', '#2e3440')])
     end
   end
 
@@ -70,9 +88,7 @@ RSpec.describe Shellfie::CLI do
       File.write(included, "version: 2\nsteps: []\n")
       File.write(input, "version: 2\ninclude: steps.yml\nsteps: []\n")
       cli = described_class.new(['watch', input, '-o', File.join(dir, 'out.svg'), '--interval', '0.01'])
-      generator = instance_double(described_class, run: nil)
-      expect(described_class).to receive(:new).with(['run', input, '-o', File.join(dir, 'out.svg'),
-                                                     '--force']).and_return(generator)
+      expect(cli).to receive(:run_session).with(have_attributes(output: File.join(dir, 'out.svg'), force: true))
       allow(cli).to receive(:sleep) { raise Interrupt }
 
       expect { cli.run }.to output(/Stopped/).to_stdout
