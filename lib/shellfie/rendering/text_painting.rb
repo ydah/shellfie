@@ -26,13 +26,15 @@ module Shellfie
       end
 
       def position_segments(segments, x, baseline, geometry)
-        current_x = x
+        cells = 0
+        cell_width = geometry[:scaled_font_size] * 0.6
         segments.each_with_object([]) do |segment, result|
           text = segment.text.to_s
           next if text.empty?
 
-          width = Terminal::TextMetrics.pixel_width(text, geometry[:scaled_font_size],
-                                          ambiguous_width: geometry[:ambiguous_width])
+          current_x = x + (cells * cell_width).round
+          cells += Terminal::TextMetrics.cell_width(text, ambiguous_width: geometry[:ambiguous_width])
+          width = x + (cells * cell_width).round - current_x
           top = baseline - geometry[:scaled_font_size]
           foreground, background = segment_colors(segment)
           result << {
@@ -45,7 +47,6 @@ module Shellfie
             foreground: foreground,
             background: background
           }
-          current_x += width
         end
       end
 
@@ -99,15 +100,71 @@ module Shellfie
       end
 
       def draw_text(convert, text, x, y, color, font_size, font_config, bold: false, italic: false)
-        convert.gravity 'NorthWest'
+        convert << '+gravity'
         convert.fill color
-        convert.stroke 'none'
+        convert.stroke(bold ? color : 'none')
+        convert.strokewidth(font_size / 28.0) if bold
         font = font_resolver.resolve(font_config, italic: italic)
-        convert.font font if font
+        slant = italic && font == font_resolver.resolve(font_config, italic: false) ? 12 : 0
         convert.pointsize font_size
-        convert.weight(bold ? 700 : 400)
-        convert.style(italic ? 'Italic' : 'Normal')
-        convert.annotate "+#{x}+#{y}", escape_text(text)
+        primary = font_resolver.file_for(font)
+        glyph_runs(escape_text(text), font, font_config).each do |run|
+          left = x + (run[:cells] * font_size * 0.6).round
+          if run[:font].nil?
+            draw_primary_run(convert, run[:text], left, y + font_size, font, primary, font_size, slant)
+          elsif run[:font].color?
+            draw_color_glyph(convert, run, left, y, font_size)
+          else
+            inset = run[:width] == 2 ? (font_size * 0.1).round : 0
+            convert.font run[:font].path
+            annotate(convert, run[:text], left + inset, y + font_size, font_size, slant)
+          end
+        end
+        convert.stroke 'none'
+      end
+
+      # Groups text the primary font can draw; every fallback glyph stands alone so it lands on its own cell.
+      def glyph_runs(text, font, font_config)
+        return [{ text: text, cells: 0, font: nil }] if text.ascii_only?
+
+        cells = 0
+        Terminal::TextMetrics.graphemes(text).each_with_object([]) do |grapheme, runs|
+          width = Terminal::TextMetrics.cell_width(grapheme, ambiguous_width: config.window[:ambiguous_width])
+          glyph_font = font_resolver.glyph_font(grapheme, font, font_config)
+          if width == 1 && glyph_font.nil? && runs.last&.fetch(:joinable)
+            runs.last[:text] += grapheme
+          else
+            runs << { text: grapheme, cells: cells, font: glyph_font, width: width, joinable: width == 1 && glyph_font.nil? }
+          end
+          cells += width
+        end
+      end
+
+      def draw_primary_run(convert, text, x, baseline, font, primary, font_size, slant)
+        convert.font font if font
+        # Hinting rounds advances to whole pixels, so without correction text drifts off the cell grid.
+        kerning = primary ? ((font_size * 0.6) - (primary.advance('M') * font_size).round).round(3) : 0
+        convert.kerning kerning
+        annotate(convert, text, x, baseline, font_size, slant)
+        convert.kerning 0
+      end
+
+      # ImageMagick trims leading spaces, expands %-escapes, backslashes, and entities, and reads "@path" from disk.
+      def annotate(convert, text, x, baseline, font_size, slant)
+        visible = text.sub(/\A +/, '')
+        return if visible.empty?
+
+        left = x + ((text.length - visible.length) * font_size * 0.6).round
+        literal = visible.gsub(/[\\%]/) { |character| character * 2 }.gsub(/&(?=(?:lt|gt|amp);)/, '&amp;').sub(/\A@/, '\\@')
+        convert.annotate format('0x%d%+d%+d', slant, left, baseline), literal
+      end
+
+      def draw_color_glyph(convert, run, x, y, font_size)
+        size = [font_size, (run[:width] * font_size * 0.6).round].min
+        inset = ((run[:width] * font_size * 0.6) - size) / 2
+        ImageMagickCommandBuilder.image(
+          convert, (x + inset).round, y + ((font_size * 1.1) - size).round, size, run[:font].bitmap_path(run[:text], size)
+        )
       end
 
       def draw_text_decoration(convert, segment, x, width, baseline, geometry)

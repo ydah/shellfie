@@ -1,0 +1,164 @@
+# frozen_string_literal: true
+
+require 'tempfile'
+
+module Shellfie
+  module Rendering
+    # Reads just enough of a TrueType/OpenType file to answer which glyphs it has, how wide they are,
+    # and what PNG a color emoji font stores for a glyph (sbix and CBDT tables).
+    class FontFile
+      SFNT_VERSIONS = ["\x00\x01\x00\x00".b, 'OTTO'.b, 'true'.b].freeze
+      PNG_SIGNATURE = "\x89PNG".b.freeze
+      ZERO_WIDTH = /[\u200d\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\p{Mn}\p{Me}]/
+
+      def self.load(path)
+        new(path)
+      rescue SystemCallError, NoMethodError, RangeError, ArgumentError, TypeError
+        nil
+      end
+
+      attr_reader :path
+
+      def initialize(path)
+        @path = path
+        @tables = read_tables
+        @segments, @groups = read_character_map
+        @mutex = Mutex.new
+        @bitmaps = {}
+        @advances = {}
+      end
+
+      def covers?(grapheme)
+        grapheme.gsub(ZERO_WIDTH, '').each_codepoint.all? { |codepoint| glyph_id(codepoint).positive? }
+      end
+
+      def advance(character)
+        @mutex.synchronize { @advances[character] ||= read_advance(character) }
+      end
+
+      def color?
+        @tables.key?('sbix') || @tables.key?('CBDT')
+      end
+
+      # ponytail: draws the base glyph only; flags, keycaps, and joined emoji need the font's ligature tables.
+      def bitmap_path(grapheme, size)
+        return unless color?
+
+        glyph = glyph_id(grapheme.ord)
+        @mutex.synchronize do
+          @bitmaps.fetch([glyph, size]) { |key| @bitmaps[key] = write_bitmap(glyph, size) }&.path
+        end
+      end
+
+      private
+
+      def bytes(offset, length)
+        File.binread(path, length, offset) || ''.b
+      end
+
+      def read(table, offset, length)
+        bytes(@tables.fetch(table).first + offset, length)
+      end
+
+      def read_advance(character)
+        metrics = read('hhea', 34, 2).unpack1('n')
+        index = [glyph_id(character.ord), metrics - 1].min
+        read('hmtx', index * 4, 2).unpack1('n').to_f / read('head', 18, 2).unpack1('n')
+      end
+
+      def read_tables
+        header = bytes(0, 16)
+        start = header.start_with?('ttcf') ? header[12, 4].unpack1('N') : 0
+        version, count = bytes(start, 6).unpack('a4n')
+        raise ArgumentError, "Unsupported font: #{path}" unless SFNT_VERSIONS.include?(version)
+
+        bytes(start + 12, count * 16).unpack('a4x4NN' * count).each_slice(3).to_h do |tag, offset, length|
+          [tag, [offset, length]]
+        end
+      end
+
+      def read_character_map
+        count = read('cmap', 2, 2).unpack1('n')
+        records = read('cmap', 4, count * 8).unpack('nnN' * count).each_slice(3).to_a
+        unicode = records.select { |platform, encoding, _offset| platform.zero? || (platform == 3 && [1, 10].include?(encoding)) }
+        formats = unicode.map(&:last).uniq.to_h { |offset| [read('cmap', offset, 2).unpack1('n'), offset] }
+        raise ArgumentError, "Font has no Unicode character map: #{path}" unless formats.key?(4) || formats.key?(12)
+
+        [formats.key?(4) ? read_segments(formats[4]) : [], formats.key?(12) ? read_groups(formats[12]) : []]
+      end
+
+      def read_segments(offset)
+        length, _language, doubled = read('cmap', offset + 2, 6).unpack('nnn')
+        count = doubled / 2
+        table = read('cmap', offset, length)
+        ends = table[14, doubled].unpack('n*')
+        starts, deltas, range_offsets = Array.new(3) { |index| table[16 + (doubled * (index + 1)), doubled].unpack('n*') }
+        Array.new(count) do |index|
+          glyphs = nil
+          unless range_offsets[index].zero?
+            position = 16 + (doubled * 3) + (index * 2) + range_offsets[index]
+            glyphs = table[position, (ends[index] - starts[index] + 1) * 2].to_s.unpack('n*')
+          end
+          [starts[index], ends[index], deltas[index], glyphs]
+        end
+      end
+
+      def read_groups(offset)
+        count = read('cmap', offset + 12, 4).unpack1('N')
+        read('cmap', offset + 16, count * 12).unpack('N*').each_slice(3).to_a
+      end
+
+      def glyph_id(codepoint)
+        group = @groups.bsearch { |_first, last, _glyph| last >= codepoint }
+        return group[2] + codepoint - group[0] if group && group[0] <= codepoint
+
+        first, _last, delta, glyphs = @segments.bsearch { |_start, last, _delta, _glyphs| last >= codepoint }
+        return 0 unless first && first <= codepoint
+        return (codepoint + delta) & 0xffff unless glyphs
+
+        glyph = glyphs[codepoint - first].to_i
+        glyph.zero? ? 0 : (glyph + delta) & 0xffff
+      end
+
+      def write_bitmap(glyph, size)
+        png = @tables.key?('sbix') ? sbix_png(glyph, size) : cbdt_png(glyph)
+        return unless png&.start_with?(PNG_SIGNATURE)
+
+        file = Tempfile.new(['shellfie-emoji', '.png'], binmode: true)
+        file.write(png)
+        file.close
+        file
+      end
+
+      def sbix_png(glyph, size)
+        count = read('sbix', 4, 4).unpack1('N')
+        strikes = read('sbix', 8, count * 4).unpack('N*').to_h { |offset| [read('sbix', offset, 2).unpack1('n'), offset] }
+        strike = strikes[strikes.keys.select { |ppem| ppem >= size }.min || strikes.keys.max]
+        first, last = read('sbix', strike + 4 + (glyph * 4), 8).unpack('NN')
+        return if last - first <= 8
+
+        read('sbix', strike + first + 8, last - first - 8)
+      end
+
+      def cbdt_png(glyph)
+        array_offset, _size, count = read('CBLC', 8, 12).unpack('NNN')
+        first, _last, extra = read('CBLC', array_offset, count * 8).unpack('nnN' * count).each_slice(3).find do |from, to, _offset|
+          glyph.between?(from, to)
+        end
+        return unless first
+
+        subtable = array_offset + extra
+        index_format, image_format, image_offset = read('CBLC', subtable, 8).unpack('nnN')
+        width, directive = { 1 => [4, 'NN'], 3 => [2, 'nn'] }[index_format]
+        prefix = { 17 => 5, 18 => 8, 19 => 0 }[image_format]
+        return unless width && prefix
+
+        start, finish = read('CBLC', subtable + 8 + ((glyph - first) * width), width * 2).unpack(directive)
+        return if finish <= start
+
+        length = read('CBDT', image_offset + start + prefix, 4).unpack1('N')
+        read('CBDT', image_offset + start + prefix + 4, length)
+      end
+    end
+  end
+end

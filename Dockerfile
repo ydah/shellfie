@@ -1,7 +1,7 @@
 FROM ruby:3.4.5-slim-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends imagemagick ffmpeg fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends imagemagick ffmpeg fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/shellfie

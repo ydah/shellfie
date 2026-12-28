@@ -57,6 +57,10 @@ module Shellfie
           draw(convert, "circle #{center_x},#{center_y} #{center_x + radius},#{center_y}")
         end
 
+        def image(convert, x, y, size, path)
+          draw(convert, "image SrcOver #{x},#{y} #{size},#{size} '#{path}'")
+        end
+
         def point(convert, x, y)
           draw(convert, "point #{x},#{y}")
         end

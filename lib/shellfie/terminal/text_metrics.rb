@@ -136,6 +136,10 @@ module Shellfie
         end.max || 0
       end
 
+      def emoji_presentation?(grapheme)
+        grapheme.match?(EMOJI_PRESENTATION) || (grapheme.include?("\ufe0f") && !grapheme.include?("\u20e3"))
+      end
+
       def combining?(codepoint)
         (0x0300..0x036f).cover?(codepoint) ||
           (0x1ab0..0x1aff).cover?(codepoint) ||
