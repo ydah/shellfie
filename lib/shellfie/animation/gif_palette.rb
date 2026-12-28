@@ -6,6 +6,9 @@ require_relative '../rendering/image_magick_command_builder'
 module Shellfie
   module Animation
     class GIFPalette
+      SAMPLED_FRAMES = 16
+      private_constant :SAMPLED_FRAMES
+
       def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder)
         @config = config
         @theme = theme
@@ -13,12 +16,12 @@ module Shellfie
         @temporary_files = []
       end
 
-      def apply(convert, images: [])
+      def apply(convert, images: [], regions: nil)
         convert.dither(dither_mode)
 
         case @config.animation[:palette]
         when 'global'
-          apply_global_palette(convert, images)
+          apply_global_palette(convert, images, regions)
         when 'theme'
           apply_theme_palette(convert)
         else
@@ -33,8 +36,8 @@ module Shellfie
 
     private
 
-      def apply_global_palette(convert, images)
-        palette_path = write_global_palette(images)
+      def apply_global_palette(convert, images, regions)
+        palette_path = write_global_palette(images, regions)
         return convert.colors(color_count) unless palette_path
 
         convert.remap palette_path
@@ -46,12 +49,14 @@ module Shellfie
         convert.colors(theme_color_count)
       end
 
-      def write_global_palette(images)
+      def write_global_palette(images, regions)
         return nil if images.empty?
 
         path = palette_path
         @command_builder.convert do |convert|
-          images.each { |image| convert << image[:path] }
+          sampled_images(images, regions).each { |image| convert << image[:path] }
+          regions&.zip(images) { |region, image| @command_builder.cropped_image(convert, image[:path], region, canvas: regions.first) }
+          convert << '+repage'
           convert.append
           convert << '+dither'
           convert.colors color_count
@@ -59,6 +64,13 @@ module Shellfie
           @command_builder.output(convert, path, format: 'png')
         end
         path
+      end
+
+      # Changed regions hold every color; whole frames keep the weight of colors that stay on screen.
+      def sampled_images(images, regions)
+        return images if regions.nil? || images.size <= SAMPLED_FRAMES
+
+        Array.new(SAMPLED_FRAMES) { |index| images[index * (images.size - 1) / (SAMPLED_FRAMES - 1)] }
       end
 
       def write_theme_palette

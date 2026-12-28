@@ -80,7 +80,7 @@ RSpec.describe 'animation output support' do
     convert = double('MiniMagick::Tool::Convert')
     images = [{ path: 'frame-1.png' }, { path: 'frame-2.png' }]
 
-    allow(palette).to receive(:write_global_palette).with(images).and_return('global-palette.png')
+    allow(palette).to receive(:write_global_palette).with(images, nil).and_return('global-palette.png')
     expect(convert).to receive(:dither).with('FloydSteinberg')
     expect(convert).to receive(:remap).with('global-palette.png')
 

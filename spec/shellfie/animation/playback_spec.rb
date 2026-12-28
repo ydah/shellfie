@@ -171,6 +171,38 @@ RSpec.describe Shellfie::Animation::Generator do
     end
   end
 
+  it 'shows the rendered frames in GIFs whether or not only changes are stored' do
+    skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
+
+    # More frames than the palette samples, with a color that only one of them has.
+    screens = Array.new(20) { |index| ["\e[3#{index == 9 ? 1 : 7}mline #{index}", 'fixed', index.even? ? '' : 'MMM'] }
+    screens[5] = screens[4]
+    frames = screens.map { |screen| Shellfie::Frame.new(screen: screen, delay: 50) }
+    { {} => {}, { opacity: 0.2 } => {}, { margin: 8 } => { transparent: true } }.each do |window, options|
+      sizes = [true, false].map do |optimize|
+        config = Shellfie::Config.new(frames: frames, headless: true, window: { width: 120, padding: 5, **window },
+                                      animation: { final_delay: 0, gif_optimize: optimize })
+        described_class.new(config).generate('out.gif', shadow: false, **options)
+        described_class.new(config).generate('seq', format: 'png-sequence', shadow: false, **options)
+        Dir.mkdir('shown') unless Dir.exist?('shown')
+        MiniMagick.convert { |convert| convert.merge!(%w[out.gif -coalesce shown/%04d.png]) }
+        expected = Dir['seq/*.png'].sort
+        expect(Dir['shown/*.png'].size).to eq(expected.size)
+        expected.zip(Dir['shown/*.png'].sort) do |source, shown|
+          # GIF pixels are either opaque or clear.
+          pixels = [source, shown].map do |path|
+            MiniMagick::Image.open(path).get_pixels('RGBA').flatten(1).map { |*rgb, alpha| alpha > 127 ? rgb : nil }
+          end
+          different = pixels.transpose.count { |left, right| left.nil? != right.nil? || (left && left.zip(right).any? { |a, b| (a - b).abs > 64 }) }
+          expect(different).to eq(0), "#{shown} #{window} optimize: #{optimize}: #{different} pixels"
+        end
+        FileUtils.rm_rf(%w[seq shown])
+        File.size('out.gif')
+      end
+      expect(sizes.first).to be < sizes.last
+    end
+  end
+
   it 'encodes GIF timing and loops and keeps every frame of slow animations' do
     skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
 

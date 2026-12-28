@@ -10,6 +10,7 @@ require_relative '../dependency_checker'
 require_relative '../rendering/format_resolver'
 require_relative 'ffmpeg_encoder'
 require_relative 'gif_palette'
+require_relative 'changed_regions'
 require_relative '../rendering/image_magick_command_builder'
 require_relative '../output_writer'
 require_relative '../rendering/chrome_cache'
@@ -179,21 +180,31 @@ module Shellfie
       def combine_to_animation(images, output_path, format:)
         return encode_video(images, output_path, format) if %w[mp4 webm apng].include?(format)
 
+        entries = animation_entries(images)
+        regions = changed_regions(entries) if format == 'gif' && config.animation[:gif_optimize]
         palette = GIFPalette.new(config: config, theme: theme) if format == 'gif'
         Rendering::ImageMagickCommandBuilder.convert do |convert|
           convert.dispose 'none' if format == 'gif'
           convert.loop animation_loop_count
 
-          animation_entries(images).each do |delay, img|
+          entries.each_with_index do |(delay, img), index|
             convert.delay delay
-            convert << img[:path]
+            if regions
+              Rendering::ImageMagickCommandBuilder.cropped_image(convert, img[:path], regions[index], canvas: regions.first)
+            else
+              convert << img[:path]
+            end
           end
 
-          configure_animation_format(convert, format, images: images, palette: palette)
+          configure_animation_format(convert, format, images: entries.map(&:last), palette: palette, regions: regions)
           Rendering::ImageMagickCommandBuilder.output(convert, output_path, format: format)
         end
       ensure
         palette&.cleanup
+      end
+
+      def changed_regions(entries)
+        ChangedRegions.detect(entries.map { |_delay, image| image[:path] }) { |batches, &compare| map_in_threads(batches, &compare) }
       end
 
       def encode_video(images, output_path, format)
@@ -211,11 +222,11 @@ module Shellfie
         )
       end
 
-      def configure_animation_format(convert, format, images:, palette:)
+      def configure_animation_format(convert, format, images:, palette:, regions: nil)
         case format
         when 'gif'
-          palette.apply(convert, images: images)
-          convert.layers 'optimize' if config.animation[:gif_optimize]
+          palette.apply(convert, images: images, regions: regions)
+          convert.layers 'optimize' if config.animation[:gif_optimize] && !regions
         when 'webp'
           convert.define "webp:lossless=#{config.animation[:webp_lossless]}"
           convert.define "webp:method=#{config.animation[:webp_method]}"
