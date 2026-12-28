@@ -20,6 +20,7 @@ module Shellfie
           return path
         end
 
+        File.chmod(output_mode(path), temp.path)
         FileUtils.mv(temp.path, path)
         path
       ensure
@@ -30,6 +31,11 @@ module Shellfie
       end
 
       private
+
+      # Tempfile creates private files; outputs should get the permissions a plain write would give them.
+      def output_mode(path)
+        File.file?(path) ? File.stat(path).mode & 0o777 : 0o666 & ~File.umask
+      end
 
       def stdout?(path)
         path == '-'

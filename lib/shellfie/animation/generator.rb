@@ -247,6 +247,7 @@ module Shellfie
           { file: filename, delay_ms: image[:delay] / config.animation[:playback_speed] }
         end
         File.write(File.join(temporary, 'timeline.json'), JSON.pretty_generate(version: 1, frames: frames))
+        File.chmod(0o777 & ~File.umask, temporary)
         backup = "#{temporary}-previous"
         File.rename(output_path, backup) if File.exist?(output_path)
         File.rename(temporary, output_path)

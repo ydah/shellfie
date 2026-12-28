@@ -5,6 +5,24 @@ require 'tmpdir'
 require 'shellfie/output_writer'
 
 RSpec.describe Shellfie::OutputWriter do
+  it 'gives outputs the permissions of a plain write and keeps those of an existing file' do
+    skip 'Windows has no POSIX permissions' if Gem.win_platform?
+
+    Dir.mktmpdir('shellfie-output-writer-spec') do |dir|
+      plain = File.join(dir, 'plain.txt')
+      output = File.join(dir, 'output.txt')
+      File.write(plain, 'plain')
+      write = -> { described_class.write(output, extension: 'txt') { |path| File.write(path, 'new') } }
+
+      write.call
+      expect(File.stat(output).mode).to eq(File.stat(plain).mode)
+
+      File.chmod(0o640, output)
+      write.call
+      expect(File.stat(output).mode & 0o777).to eq(0o640)
+    end
+  end
+
   it 'keeps an existing output intact when generation fails' do
     Dir.mktmpdir('shellfie-output-writer-spec') do |dir|
       output = File.join(dir, 'output.txt')
