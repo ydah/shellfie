@@ -181,7 +181,7 @@ RSpec.describe Shellfie::Renderer do
         described_class.new(config).render(output, shadow: false, format: 'svg')
 
         svg = File.read(output)
-        expect(svg).to include('text-decoration-style="wavy"', 'text-decoration-color="#010203"', 'class="blink"')
+        expect(svg).to match(%r{<text [^>]*fill="#010203" class="blink" text-decoration="underline wavy"><tspan fill="#ffffff">wave</tspan></text>})
         expect(svg).to match(%r{fill-opacity="0"[^>]*>secret</text>})
       end
     end

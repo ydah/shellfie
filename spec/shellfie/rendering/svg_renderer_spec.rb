@@ -26,7 +26,9 @@ RSpec.describe 'SVG output' do
       "\e[1m" => { 'font-weight' => 700 }, "\e[3m" => { 'font-style' => 'italic' },
       "\e[2m" => { 'fill-opacity' => 0.6 }, "\e[4m" => { 'text-decoration' => 'underline' },
       "\e[9m" => { 'text-decoration' => 'line-through' }, "\e[53m" => { 'text-decoration' => 'overline' },
-      "\e[4;9m" => { 'text-decoration' => 'underline line-through' }
+      "\e[4;9m" => { 'text-decoration' => 'underline line-through' }, "\e[4:2m" => { 'text-decoration' => 'underline double' },
+      "\e[4:3m" => { 'text-decoration' => 'underline wavy' }, "\e[4:4m" => { 'text-decoration' => 'underline dotted' },
+      "\e[4:5m" => { 'text-decoration' => 'underline dashed' }, "\e[58;5;1m" => {}
     }
 
     styles.each do |sequence, attributes|

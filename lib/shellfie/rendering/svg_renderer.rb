@@ -231,14 +231,19 @@ module Shellfie
 
       def segment_text(segment, foreground, x, top, geometry)
         attributes = [font_attributes(geometry[:font_config], geometry[:scaled_font_size], segment)]
-        attributes << %(fill="#{escape(foreground)}")
+        decorations = segment_decorations(segment)
+        # Browsers draw decorations in the fill of the element that declares them.
+        decoration_color = theme.color_for(segment.underline_color) if segment.underline_color && decorations.any?
+        attributes << %(fill="#{escape(decoration_color || foreground)}")
         attributes.concat(segment_text_attributes(segment))
+        attributes << %(text-decoration="#{decorations.join(' ')}") if decorations.any?
         runs = text_runs(segment.text, x, geometry)
         position, body = if runs.size == 1
                            ["#{runs.first.first} ", runs.first.last]
                          else
                            ['', runs.map { |placement, run| "<tspan #{placement}>#{run}</tspan>" }.join]
                          end
+        body = %(<tspan fill="#{escape(foreground)}">#{body}</tspan>) if decoration_color
         text = %(<text #{position}y="#{top + geometry[:scaled_font_size]}" xml:space="preserve" #{attributes.join(' ')}>#{body}</text>)
         segment.link ? %(<a href="#{escape(segment.link)}">#{text}</a>) : text
       end
@@ -268,14 +273,6 @@ module Shellfie
         attributes << %(fill-opacity="0") if segment.conceal
         attributes << %(fill-opacity="0.6") if segment.dim && !segment.conceal
         attributes << %(class="blink") if segment.blink
-        decorations = segment_decorations(segment)
-        attributes << %(text-decoration="#{decorations.join(' ')}") unless decorations.empty?
-
-        underline_style = segment.underline_style == :curly ? :wavy : segment.underline_style
-        attributes << %(text-decoration-style="#{underline_style}") if underline_style && underline_style != :single
-        if segment.underline_color
-          attributes << %(text-decoration-color="#{escape(theme.color_for(segment.underline_color))}")
-        end
         attributes
       end
 
@@ -284,7 +281,8 @@ module Shellfie
         decorations << 'underline' if segment.underline
         decorations << 'line-through' if segment.strikethrough
         decorations << 'overline' if segment.overline
-        decorations
+        style = { curly: 'wavy', double: 'double', dotted: 'dotted', dashed: 'dashed' }[segment.underline_style] if segment.underline
+        [*decorations, *style]
       end
 
       def font_attributes(font, size, segment = nil)

@@ -53,6 +53,57 @@ RSpec.describe 'raster text and layers', :integration do
     end
   end
 
+  it 'keeps text on the grid when cells are not whole pixels' do
+    small = lambda do |output|
+      base = config(output)
+      lit_columns(pixels(Shellfie::Config.new(base.to_h.merge(lines: base.lines, font: { size: 14, line_height: 2.0 }))))
+    end
+    # A cell is 8.4 pixels wide.
+    expect(small.call('M' * 90).max).to be_within(3).of(90 * 8.4)
+    expect(small.call("#{' ' * 89}M").minmax).to match([be_within(2).of(89 * 8.4), be_within(3).of(90 * 8.4)])
+  end
+
+  it 'draws wide characters on the baseline inside their two cells' do
+    image = pixels(config("  \u65e5"))
+    skip 'No font with Japanese is installed' if lit_columns(image).empty?
+
+    expect(lit_columns(image).minmax).to match([be_between(24, 31), be_between(38, 49)])
+    expect(lit_rows(image).minmax).to match([be_between(0, 9), be_between(17, 26)])
+  end
+
+  it 'draws underlines in proportion to the font' do
+    lines = ["\e[4m", "\e[4:2m", "\e[4:4m", "\e[4:5m"].map { |style| "#{style}#{' ' * 30}\e[0m" }
+    base = config(lines)
+    image = pixels(Shellfie::Config.new(base.to_h.merge(lines: base.lines, font: { size: 40, line_height: 2.0 })))
+    rows = lines.each_index.map { |index| image[index * 80, 80] }
+
+    # Lines are 4 pixels thick, 8 pixels apart when doubled, and end with the text.
+    expect(lit_rows(rows[0])).to all(be_between(43, 47)).and(have_attributes(size: be_between(4, 5)))
+    expect(lit_rows(rows[1])).to all(be_between(43, 55)).and(have_attributes(size: be_between(8, 10)))
+    expect(lit_columns(rows[0]).max).to be_within(1).of(720)
+    periods = rows.last(2).map do |row|
+      starts = row[45].map { |pixel| pixel.max > 127 }.each_cons(2).each_with_index.filter_map { |(left, right), x| x if !left && right }
+      starts.each_cons(2).map { |left, right| right - left }.uniq
+    end
+    expect(periods).to eq([[12], [20]])
+  end
+
+  it 'draws window icons of ten pixels around the button centers' do
+    framed = Shellfie::Config.new(
+      theme: 'windows', title: '', window: { width: 400, exact_size: true }, lines: [Shellfie::Line.new(output: ' ')],
+      colors: { background: '#000000', title_bar: '#000000', title_bar_border: '#000000', border: '#000000', title_text: '#ffffff' }
+    )
+    [1, 2].each do |scale|
+      bar = pixels(framed, scale: scale)[(2 * scale)...(29 * scale)]
+      [285, 331, 377].each_with_index do |center, index|
+        icon = bar.map { |row| row[((center - 20) * scale)..((center + 20) * scale)] }
+        expect(lit_columns(icon).minmax).to match([be_within(scale).of(15 * scale), be_within(scale).of(25 * scale)])
+        rows = index.zero? ? [14, 14] : [9, 19]
+        expect(lit_rows(icon).minmax).to match(rows.map { |y| be_within(scale).of(y * scale) })
+      end
+    end
+  end
+
   it 'draws color emoji inside their two cells' do
     renderer = Shellfie::Renderer.new(config('x'))
     font = renderer.font_resolver.glyph_font("\u{1f600}", nil, renderer.theme.font)
