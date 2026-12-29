@@ -71,6 +71,7 @@ module Shellfie
         @primary_state = nil
         @wrap_pending = false
         @autowrap = true
+        @insert = false
         @last_grapheme = nil
         @charsets = { '(' => 'B', ')' => 'B' }
         @active_charset = '('
@@ -196,6 +197,7 @@ module Shellfie
         when 'S' then scroll_up(amount)
         when 'T' then scroll_down(amount) if values.size <= 1
         when 'b' then repeat_last_grapheme(amount)
+        when 'h', 'l' then @insert = command == 'h' if values.include?(4)
         when 's' then @saved_cursor = cursor_state
         when 'u' then restore_cursor
         when 'r' then update_scroll_region(values)
@@ -238,6 +240,7 @@ module Shellfie
         while index < text.length
           newline if @wrap_pending
           count = [text.length - index, @columns - @column].min
+          insert_characters(count) if @insert
           write_cells(text[index, count])
           index += count
           next unless @column >= @columns
@@ -270,6 +273,7 @@ module Shellfie
         end
 
         @last_grapheme = grapheme
+        insert_characters(width) if @insert
         clear_wide_cell(@row, @column)
         clear_wide_cell(@row, @column + 1) if width == 2
         @cells[@row][@column] = Cell.new(grapheme, @style)
@@ -382,8 +386,10 @@ module Shellfie
         when 1
           (0...@row).each { |index| @cells[index] = blank_row }
           erase_line(1)
-        when 2, 3
+        when 2
           @cells = blank_rows
+        when 3
+          nil # Only clears lines that scrolled off the screen, which are not kept.
         else
           erase_line(0)
           ((@row + 1)...@rows).each { |index| @cells[index] = blank_row }
