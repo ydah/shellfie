@@ -78,6 +78,24 @@ RSpec.describe 'raster text and layers', :integration do
     end
   end
 
+  it 'joins box and block characters across cells, lines, and colors' do
+    bar = pixels(config(['████', "██\e[31m██"], window: { width: 120, height: 80 }))
+    expect(lit_columns(bar)).to eq((0..47).to_a)
+    expect(lit_rows(bar)).to eq((0..79).to_a)
+    expect(bar.first(40).flat_map { |row| row.first(48) }.uniq).to eq([[255, 255, 255]])
+
+    # Rounded corners and lines continue each other.
+    box = pixels(config(["╭─\e[31m─╮", '│  │', '╰──╯'], window: { width: 120, height: 120 }))
+    expect(lit_columns(box.first(60))).to eq((5..41).to_a)
+    expect(box[28..90].map { |row| row.each_index.select { |x| row[x].max > 60 } }.uniq).to eq([[5, 41]])
+
+    # Translucent lines do not get brighter where they meet, and shades differ only in brightness.
+    cross = pixels(config("\e[2m┼", window: { width: 120, height: 40 })).flatten(1).uniq
+    expect(cross.size).to eq(2)
+    shades = pixels(config('░▒▓', window: { width: 120, height: 40 })).first.values_at(3, 15, 27).map(&:first)
+    expect(shades).to match([be_within(3).of(64), be_within(3).of(128), be_within(3).of(191)])
+  end
+
   it 'keeps text on the grid when cells are not whole pixels' do
     { 14 => 8.4, 17 => 10.2 }.each do |size, cell|
       columns = lambda do |output|

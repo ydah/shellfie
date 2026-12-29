@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative 'box_drawing'
 require_relative 'image_magick_command_builder'
 require_relative '../terminal/text_metrics'
 
@@ -37,6 +38,7 @@ module Shellfie
           text = segment.text.to_s
           next if text.empty?
 
+          start = cells
           current_x = x + (cells * cell_width).round
           cells += Terminal::TextMetrics.cell_width(text, ambiguous_width: geometry[:ambiguous_width])
           width = x + (cells * cell_width).round - current_x
@@ -46,6 +48,7 @@ module Shellfie
             segment: segment,
             text: text,
             x: current_x,
+            start: start,
             width: width,
             top: top,
             bottom: top + geometry[:scaled_line_height],
@@ -63,7 +66,7 @@ module Shellfie
             convert.fill background
             ImageMagickCommandBuilder.rectangles(
               convert,
-              items.map { |item| { x1: item[:x], y1: item[:top], x2: item[:x] + item[:width], y2: item[:bottom] } }
+              items.map { |item| { x1: item[:x], y1: item[:top], x2: item[:x] + item[:width] - 1, y2: item[:bottom] - 1 } }
             )
           end
       end
@@ -80,7 +83,8 @@ module Shellfie
               geometry[:scaled_font_size],
               geometry[:font_config],
               bold: item[:segment].bold,
-              italic: item[:segment].italic
+              italic: item[:segment].italic,
+              cell: { start: item[:start], height: geometry[:scaled_line_height] }
             )
           end
           draw_text_decoration(
@@ -104,7 +108,7 @@ module Shellfie
         [foreground, background]
       end
 
-      def draw_text(convert, text, x, y, color, font_size, font_config, bold: false, italic: false)
+      def draw_text(convert, text, x, y, color, font_size, font_config, bold: false, italic: false, cell: nil)
         convert << '+gravity'
         convert.fill color
         convert.stroke(bold ? color : 'none')
@@ -113,7 +117,9 @@ module Shellfie
         slant = italic && font == font_resolver.resolve(font_config, italic: false) ? 12 : 0
         convert.pointsize font_size
         primary = font_resolver.file_for(font)
-        glyph_runs(escape_text(text), font, font_config).each do |run|
+        runs = glyph_runs(escape_text(text), font, font_config, shapes: !cell.nil?)
+        shapes, runs = runs.partition { |run| run[:shape] }
+        runs.each do |run|
           left = x + (run[:cells] * font_size * 0.6).round
           if run[:font].nil?
             draw_primary_run(convert, run[:text], left, y + font_size, font, primary, font_size, slant)
@@ -126,15 +132,21 @@ module Shellfie
           end
         end
         convert.stroke 'none'
+        draw_shapes(convert, shapes, x, y, color, font_size, cell) if shapes.any?
       end
 
       # Groups text the primary font can draw; every fallback glyph stands alone so it lands on its own cell.
-      def glyph_runs(text, font, font_config)
+      def glyph_runs(text, font, font_config, shapes: false)
         return [{ text: text, cells: 0, font: nil }] if text.ascii_only?
 
         cells = 0
         Terminal::TextMetrics.graphemes(text).each_with_object([]) do |grapheme, runs|
           width = Terminal::TextMetrics.cell_width(grapheme, ambiguous_width: config.window[:ambiguous_width])
+          if shapes && BoxDrawing.shape?(grapheme)
+            runs << { text: grapheme, cells: cells, width: width, shape: true, joinable: false }
+            cells += width
+            next
+          end
           glyph_font = font_resolver.glyph_font(grapheme, font, font_config)
           if width == 1 && glyph_font.nil? && runs.last&.fetch(:joinable)
             runs.last[:text] += grapheme
@@ -143,6 +155,37 @@ module Shellfie
           end
           cells += width
         end
+      end
+
+      # Cells are placed from the start of the line, so that shapes meet across segments and lines.
+      def draw_shapes(convert, shapes, x, y, color, font_size, cell)
+        left = ->(cells) { x + ((cell[:start] + cells) * font_size * 0.6).round - (cell[:start] * font_size * 0.6).round }
+        light = [(font_size / 14.0).round, 1].max
+        cells = shapes.map do |run|
+          from = left.call(run[:cells])
+          { text: run[:text], x: from, y: y, width: left.call(run[:cells] + run[:width]) - from, height: cell[:height] }
+        end
+        convert.fill color
+        cells.group_by { |item| BoxDrawing::SHADES[item[:text]] }.each do |opacity, items|
+          rectangles = items.flat_map do |item|
+            BoxDrawing.rectangles(item[:text], item[:width], item[:height], light)
+                      .map { |rect_x, rect_y, width, height| [item[:x] + rect_x, item[:y] + rect_y, width, height] }
+          end
+          ImageMagickCommandBuilder.pixel_rectangles(convert, rectangles, opacity: opacity) if rectangles.any?
+        end
+        draw_arcs(convert, cells.select { |item| BoxDrawing::ARCS.key?(item[:text]) }, color, light)
+      end
+
+      def draw_arcs(convert, arcs, color, light)
+        return if arcs.empty?
+
+        convert.fill 'none'
+        convert.stroke color
+        convert.strokewidth light
+        arcs.each do |arc|
+          ImageMagickCommandBuilder.path(convert, BoxDrawing.arc(arc[:text], arc[:x], arc[:y], arc[:width], arc[:height], light))
+        end
+        convert.stroke 'none'
       end
 
       def draw_primary_run(convert, text, x, baseline, font, primary, font_size, slant)

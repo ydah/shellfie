@@ -65,6 +65,19 @@ module Shellfie
           draw(convert, lines.map { |line| "line #{line[:x1]},#{line[:y1]} #{line[:x2]},#{line[:y2]}" }.join(' '))
         end
 
+        # Fills [x, y, width, height] pixels as one shape, so that translucent colors do not add up where they overlap.
+        def pixel_rectangles(convert, rectangles, opacity: nil)
+          # Edges near the middle of the outer pixels fill them without touching the pixels beside them.
+          path = rectangles.map do |x, y, width, height|
+            "M #{x - 0.05},#{y - 0.05} h #{width - 0.9} v #{height - 0.9} h #{0.9 - width} z"
+          end.join(' ')
+          draw(convert, "#{"fill-opacity #{opacity} " if opacity}fill-rule nonzero path '#{path}'")
+        end
+
+        def path(convert, data)
+          draw(convert, "path '#{data}'")
+        end
+
         def circle(convert, center_x, center_y, radius)
           draw(convert, "circle #{center_x},#{center_y} #{center_x + radius},#{center_y}")
         end
