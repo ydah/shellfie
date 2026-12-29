@@ -34,7 +34,7 @@ module Shellfie
       end
 
       def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, command: nil, theme: nil,
-                 font_size: nil, animate: false)
+                 font: {}, animate: false)
         raise ConfigError, '--highlight requires a still image' if highlight && animate
 
         content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
@@ -49,26 +49,26 @@ module Shellfie
         elsif !content.empty?
           lines << Line.new(output: content)
         end
-        fitted = fit(appearance(theme, font_size).merge(lines: lines), columns)
+        fitted = fit(appearance(theme, font).merge(lines: lines), columns)
         animate && command ? type_command(fitted) : fitted
       rescue ResourceLimitError => e
         raise ResourceLimitError, "#{e.message}; shorten the output with --head or --tail"
       end
 
       # Types the command, and then plays the recording in a window that fits every screen of it.
-      def play(recording, command:, theme: nil, font_size: nil)
+      def play(recording, command:, theme: nil, font: {})
         theme ||= Config::DEFAULTS[:theme]
         screens = recording.render_config(theme: theme, animated: true).frames.map do |frame|
           Frame.new(screen: frame.screen.join("\n").rstrip.split("\n", -1), delay: frame.delay)
         end
         lines = [Line.new(output: screens.flat_map(&:screen).uniq.join("\n"))]
-        fitted = fit(appearance(theme, font_size).merge(lines: lines), recording.screen.columns)
+        fitted = fit(appearance(theme, font).merge(lines: lines), recording.screen.columns)
         Config.new(fitted.to_h.merge(lines: [], frames: [Frame.new(prompt: PROMPT, type: command), *screens]))
       end
 
-      def appearance(theme, font_size)
+      def appearance(theme, font)
         values = { theme: theme || Config::DEFAULTS[:theme] }
-        font_size ? values.merge(font: Themes::Registry.font_with_size(font_size, **values)) : values
+        font.empty? ? values : values.merge(font: Themes::Registry.font_with(font, **values))
       end
 
       def read(path, limit)

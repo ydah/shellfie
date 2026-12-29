@@ -21,6 +21,7 @@ module Shellfie
       :theme,
       :color_scheme,
       :animate,
+      :font,
       :font_size,
       :scale,
       :width,

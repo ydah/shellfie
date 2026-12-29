@@ -187,6 +187,9 @@ RSpec.describe Shellfie::CLI do
         end
         expect(large).to match([small[0], 24, be_within(2).of((60 * 24 * 0.6) + 160)])
 
+        expect(text(line, '--theme', 'windows', '--font', 'My Mono', format: 'svg')).to include('font-family="My Mono', 'font-size="14"')
+        File.write('font.yml', "font: { family: Own, italic_family: Own Slanted, size: 20 }\nlines:\n  - output: a\n")
+        expect(shellfie('generate', 'font.yml', '--font', 'My Mono', '-o', '-', '--format', 'svg')[1]).to include('font-family="My Mono', 'font-size="20"')
         expect(shellfie('generate', 'ok.yml', '-o', 'big.svg', '--font-size', '30', '--quiet').first).to eq(0)
         expect(shape.call(File.read('big.svg'))[1]).to eq(30)
       end

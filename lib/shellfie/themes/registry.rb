@@ -199,8 +199,10 @@ module Shellfie
         end
 
         # A configuration with only a size would replace the font of the theme with the default font.
-        def font_with_size(size, **values)
-          resolve(Config.new(values)).font.merge(size: size)
+        # Italic text of another family must not keep the font of the theme.
+        def font_with(overrides, **values)
+          font = resolve(Config.new(values)).font
+          overrides[:family] ? font.merge(italic_family: nil, **overrides) : font.merge(overrides)
         end
 
         def valid_theme?(name)

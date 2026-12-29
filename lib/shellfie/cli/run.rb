@@ -48,11 +48,11 @@ module Shellfie
           recording = Program.recording(events, command: command, title: options.title, idle_limit: options.idle_time_limit, **size)
           return write_session_cast(recording, path, format, options) if cast
 
-          config = TextInput.play(recording, command: command, theme: options.theme, font_size: options.font_size)
+          config = TextInput.play(recording, command: command, theme: options.theme, font: font_overrides(options))
         else
           config = TextInput.config(events.map { |event| event[:text] }.join,
                                     columns: size[:columns], head: options.head, tail: options.tail, highlight: options.highlight,
-                                    command: command, theme: options.theme, font_size: options.font_size, animate: animate)
+                                    command: command, theme: options.theme, font: font_overrides(options), animate: animate)
         end
         write_rendered_output(apply_overrides(config, options), path, animate: animate, format: format, options: options)
       end
@@ -132,8 +132,9 @@ module Shellfie
         raise ConfigError, "Unknown capture: #{capture}" if capture && !captured_lines
 
         # The window fits the columns of the terminal, so the recording needs to know the size.
-        if options.font_size
-          font = Themes::Registry.font_with_size(options.font_size, theme: options.theme || theme, font: render[:font] || {})
+        font = font_overrides(options)
+        if font.any?
+          font = Themes::Registry.font_with(font, theme: options.theme || theme, font: render[:font] || {})
           render = render.merge(font: font)
         end
         config = apply_overrides(
