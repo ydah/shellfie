@@ -5,9 +5,26 @@ require 'mini_magick'
 module Shellfie
   module Rendering
     class ImageMagickCommandBuilder
+      # Leaves out settings that already have the value, because they make up most of the command for long text.
+      module Settings
+        %i[fill stroke strokewidth pointsize font kerning].each do |name|
+          define_method(name) do |value|
+            @settings ||= {}
+            return self if @settings[name] == value.to_s
+
+            @settings[name] = value.to_s
+            super(value)
+          end
+        end
+      end
+
       class << self
-        def convert(&block)
-          MiniMagick.convert(&block)
+        def convert
+          command = MiniMagick.convert.extend(Settings)
+          return command unless block_given?
+
+          yield command
+          command.call
         end
 
         def canvas(convert, width:, height:, background:)
@@ -21,6 +38,7 @@ module Shellfie
 
         # A layer without colors would become a grayscale file and turn everything drawn on it gray.
         def output_layer(convert, path)
+          convert.define 'png:compression-level=1'
           convert << "png32:#{path}"
         end
 

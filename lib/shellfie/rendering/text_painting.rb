@@ -118,22 +118,18 @@ module Shellfie
         primary = font_resolver.file_for(font)
         runs = glyph_runs(escape_text(text), font, font_config, shapes: !cell.nil?)
         shapes, runs = runs.partition { |run| run[:shape] }
-        current = nil
         join_glyphs(runs, font_size).each do |run|
           left = x + (run[:cells] * font_size * 0.6).round
           if run[:font].nil?
-            current = nil
             draw_primary_run(convert, run[:text], left, y + font_size, font, primary, font_size, slant)
           elsif run[:font].color?
             draw_color_glyph(convert, run, left, y, font_size)
           else
             inset = run[:width] == 2 ? (font_size * 0.1).round : 0
-            convert.font run[:font].path unless current == run[:font].path
-            current = run[:font].path
-            kerning = ((run[:width] * font_size * 0.6) - drawn_advance(run[:font], font_size, run[:text][0])).round(3) if run[:text].length > 1
-            convert.kerning kerning if kerning
+            convert.font run[:font].path
+            advance = drawn_advance(run[:font], font_size, run[:text][0])
+            convert.kerning(run[:text].length > 1 ? ((run[:width] * font_size * 0.6) - advance).round(3) : 0)
             annotate(convert, run[:text], left + inset, y + font_size, font_size, slant)
-            convert.kerning 0 if kerning
           end
         end
         convert.stroke 'none'
@@ -205,7 +201,6 @@ module Shellfie
         convert.font font if font
         convert.kerning(primary ? ((font_size * 0.6) - drawn_advance(primary, font_size)).round(3) : 0)
         annotate(convert, text, x, baseline, font_size, slant)
-        convert.kerning 0
       end
 
       # ImageMagick rounds advances to whole pixels, except in its Windows builds.

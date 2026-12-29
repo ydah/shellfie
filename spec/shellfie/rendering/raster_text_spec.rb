@@ -59,6 +59,12 @@ RSpec.describe 'raster text and layers', :integration do
     cache&.cleanup
   end
 
+  it 'leaves out text settings that have not changed' do
+    command = Shellfie::Rendering::ImageMagickCommandBuilder.convert
+    command.fill('red').kerning(0).fill('red').kerning('0').fill('blue').fill('red')
+    expect(command.args).to eq(%w[-fill red -kerning 0 -fill blue -fill red])
+  end
+
   it 'draws text that is too long for one command in several runs' do
     text = Array.new(9) { |index| "\e[3#{index % 7}m日本語 #{index}\e[0m \e[44mかな─\e[0m" }
     base = config(text, window: { width: 400, height: 400 })
