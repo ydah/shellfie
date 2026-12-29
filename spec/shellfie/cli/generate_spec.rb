@@ -226,8 +226,12 @@ RSpec.describe Shellfie::CLI do
         expect(shellfie('generate', '-', '--text', '--command', 'true', '-o', '-', '--format', 'txt')).to eq([0, "$ true\n", ''])
         $stdin = StringIO.new("\n")
         expect(shellfie('generate', '-', '--text', '-o', 'big.svg')).to eq([1, '', "Error: There is no text to render\n"])
-        $stdin = StringIO.new('x' * (Shellfie::Parser::MAX_INCLUDE_BYTES + 1))
-        expect(shellfie('generate', '-', '--text', '-o', 'big.svg')).to eq([1, '', "Error: Text is too large (max 1048576 bytes)\n"])
+        log = "#{'x' * 99}\n" * 11_000
+        $stdin = StringIO.new("#{log}last\n")
+        expect(shellfie('generate', '-', '--text', '-o', 'big.svg'))
+          .to eq([1, '', "Error: Text is too large (max 1048576 bytes); shorten the output with --head or --tail\n"])
+        $stdin = StringIO.new("#{log}last\n")
+        expect(shellfie('generate', '-', '--text', '--tail', '1', '-o', '-', '--format', 'txt')).to eq([0, "... 11000 lines omitted ...\nlast\n", ''])
       ensure
         $stdin = original
       end

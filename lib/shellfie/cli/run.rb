@@ -33,7 +33,7 @@ module Shellfie
 
         apply_overrides(Config.new, options)
         size = { columns: options.columns || Program::COLUMNS, rows: options.rows || Program::ROWS }
-        events, status = Program.run(@program, **size)
+        events, status = Program.run(@program, **size, max_bytes: TextInput.max_bytes(options))
         warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
         command = Program.command_line(@program)
         animate = output[:animate]

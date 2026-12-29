@@ -42,14 +42,14 @@ module Shellfie
       end
 
       # Returns what the program printed as events of a recording, and the Process::Status.
-      def run(program, columns:, rows:)
+      def run(program, columns:, rows:, max_bytes: Parser::MAX_INCLUDE_BYTES)
         PTY.open do |terminal, child|
           child.winsize = [rows, columns]
           arguments = program.size == 1 ? program : [[program.first, program.first], *program.drop(1)]
           pid = Process.spawn(ENVIRONMENT, *arguments, in: File::NULL, out: child, err: child, pgroup: true)
           waiter = Process.detach(pid)
           begin
-            [read(terminal, waiter), waiter.value]
+            [read(terminal, waiter, max_bytes), waiter.value]
           ensure
             stop(pid, waiter)
           end
@@ -60,7 +60,7 @@ module Shellfie
 
       # The child side stays open here, because macOS drops unread output soon after the last program closes it.
       # So the terminal never ends: the program has ended, and nothing more arrives.
-      def read(terminal, waiter)
+      def read(terminal, waiter, limit)
         output = [[now, '']]
         size = 0
         pending = ''.b
@@ -69,7 +69,7 @@ module Shellfie
           if terminal.wait_readable(finished ? 0.01 : 0.05)
             chunk = pending + terminal.readpartial(65_536)
             size += chunk.bytesize - pending.bytesize
-            raise ExecutionError, "Command printed more than #{Parser::MAX_INCLUDE_BYTES} bytes" if size > Parser::MAX_INCLUDE_BYTES
+            raise ExecutionError, "Command printed too much #{TextInput.size_hint(limit)}" if size > limit
 
             pending = chunk[Session::Runner::INCOMPLETE_UTF8] || ''.b
             output << [now, chunk.byteslice(0, chunk.bytesize - pending.bytesize)]

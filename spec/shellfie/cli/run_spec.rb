@@ -252,8 +252,9 @@ RSpec.describe Shellfie::CLI do
 
     it 'stops programs that print too much' do
       stub_const('Shellfie::Parser::MAX_INCLUDE_BYTES', 1_000)
-      expect(shellfie('run', '-o', 'out.svg', '--', 'yes')).to eq([6, '', "Error: Command printed more than 1000 bytes\n"])
+      expect(shellfie('run', '-o', 'out.svg', '--', 'yes')).to eq([6, '', "Error: Command printed too much (max 1000 bytes); shorten the output with --head or --tail\n"])
       expect(File).not_to exist('out.svg')
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--tail', '1', '--', 'seq 1 500')[1].lines.last).to eq("500\n")
     end
 
     {

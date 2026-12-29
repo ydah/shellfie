@@ -11,15 +11,25 @@ module Shellfie
       MIN_WIDTH = 300
       # ponytail: the screen allocates every row at once; allocate rows lazily to lift this limit.
       MAX_ROWS = 50_000
+      # Only a few lines of long logs are drawn with --head or --tail, so reading them is the only cost.
+      MAX_CROPPED_BYTES = 32 * 1_048_576
       # Sequences that move the cursor to another line, erase other lines, or switch to line drawing characters.
       SCREEN_CONTROL = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc]|[()]0)/
       STYLE = /\e\[[\d;:]*m/
-      private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :SCREEN_CONTROL, :STYLE
+      private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :MAX_CROPPED_BYTES, :SCREEN_CONTROL, :STYLE
 
       module_function
 
       def parse(path, **options)
-        config(read(path), **options)
+        config(read(path, max_bytes(options)), **options)
+      end
+
+      def max_bytes(options)
+        options[:head] || options[:tail] ? MAX_CROPPED_BYTES : Parser::MAX_INCLUDE_BYTES
+      end
+
+      def size_hint(limit)
+        "(max #{limit} bytes)#{'; shorten the output with --head or --tail' if limit < MAX_CROPPED_BYTES}"
       end
 
       def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, command: nil, theme: nil,
@@ -60,10 +70,9 @@ module Shellfie
         font_size ? values.merge(font: Themes::Registry.font_with_size(font_size, **values)) : values
       end
 
-      def read(path)
-        limit = Parser::MAX_INCLUDE_BYTES
+      def read(path, limit)
         content = path == '-' ? $stdin.read(limit + 1).to_s : File.binread(path, limit + 1).to_s
-        raise ConfigError, "Text is too large (max #{limit} bytes)" if content.bytesize > limit
+        raise ConfigError, "Text is too large #{size_hint(limit)}" if content.bytesize > limit
 
         content
       rescue Errno::ENOENT
