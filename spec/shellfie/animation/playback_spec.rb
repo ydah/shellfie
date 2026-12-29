@@ -217,26 +217,24 @@ RSpec.describe Shellfie::Animation::Generator do
     end.to raise_error(Interrupt)
   end
 
-  it 'makes the same GIF when plain pixels would fill the disk' do
+  it 'draws the same frames as PNG when plain pixels would fill the disk' do
     skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
 
-    kinds = []
+    frames = Hash.new { |hash, extension| hash[extension] = {} }
     allow_any_instance_of(Shellfie::Renderer).to receive(:render_layouts).and_wrap_original do |original, layouts, paths, **options|
-      kinds << paths.map { |path| File.extname(path) }.uniq
       original.call(layouts, paths, **options)
+      paths.each { |path| frames[File.extname(path)][File.basename(path, '.*')] = MiniMagick::Image.new(path).get_pixels('RGB').flatten }
     end
-    files = [512 * 1024 * 1024, 0].map do |limit|
+    [512 * 1024 * 1024, 0].each do |limit|
       stub_const('Shellfie::Animation::Generator::MAX_RAW_BYTES', limit)
       described_class.new(config([50, 50, 50])).generate('out.gif', shadow: false)
-      Dir.mktmpdir('shown', '.') do |dir|
-        MiniMagick.convert { |convert| convert.merge!(['out.gif', '-coalesce', "#{dir}/%d.png"]) }
-        Dir["#{dir}/*.png"].sort.map { |path| MiniMagick::Image.open(path).get_pixels('RGB').flatten }
-      end
+      expect(MiniMagick::Image.new('out.gif').layers.size).to eq(3)
     end
-    expect(kinds.uniq).to eq([['.pam'], ['.png']])
-    expect(files.map(&:size)).to eq([3, 3])
+
+    pam, png = frames.values_at('.pam', '.png')
+    expect(pam.keys).to match_array(png.keys)
     # ImageMagick 6 rounds plain pixels down.
-    expect(files.map(&:flatten).transpose.map { |left, right| (left - right).abs }.max).to be <= 3
+    png.each { |name, pixels| expect(pixels.zip(pam[name]).map { |left, right| (left - right).abs }.max).to be <= 1 }
   end
 
   it 'encodes GIF timing and loops and keeps every frame of slow animations' do

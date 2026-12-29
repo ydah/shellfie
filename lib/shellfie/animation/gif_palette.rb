@@ -60,6 +60,8 @@ module Shellfie
           convert << '+repage'
           convert.append
           convert << '+dither'
+          # The default of 5 merges colors that are close, even when all of them would fit.
+          convert.treedepth 6
           convert.colors color_count
           convert.unique_colors
           @command_builder.output(convert, path, format: 'png')
