@@ -25,6 +25,9 @@ RSpec.configure do |config|
     raise "example exited the process with status #{e.status}"
   end
 
+  # Commands warn about characters that earlier examples could not draw.
+  config.before { Shellfie::Rendering::FontResolver.take_missing if defined?(Shellfie::Rendering::FontResolver) }
+
   config.order = :random
   Kernel.srand config.seed
 end

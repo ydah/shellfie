@@ -14,6 +14,7 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     @fonts = {}
     allow(described_class).to receive(:available_fonts).with('magick') { @installed }
     allow(described_class).to receive(:font_file) { |path| @fonts[path] }
+    allow(described_class).to receive(:installed_files).and_return([])
     stub_const("#{described_class}::FONT_FILES", {})
     stub_const("#{described_class}::GLYPH_FALLBACK_FILES", [])
     stub_const("#{described_class}::EMOJI_FILES", [])
@@ -78,6 +79,27 @@ RSpec.describe Shellfie::Rendering::FontResolver do
       .to eq([nil, nil, fallback, system, installed, nil])
     expect(resolver.glyph_font('界', 'Missing', config)).to be_nil
     expect(resolver.glyph_font('界', primary, {})&.path).to eq(fallback)
+  end
+
+  it 'searches the fonts that people install, and reports characters that none of them has once' do
+    primary = font('primary.ttf', covers: 'a')
+    FileUtils.mkdir_p(File.join(@dir, 'Library/Fonts/nested'))
+    decor = font('Library/Fonts/Decor-Regular.ttf', covers: "☃界\ue0a0\ue0ff")
+    bold, regular = %w[IconsMono-Bold.ttf nested/IconsMono-Regular.otf].map { |name| font("Library/Fonts/#{name}", covers: "☃\ue0a0") }
+    described_class.instance_variable_set(:@installed_files, nil)
+    allow(described_class).to receive(:installed_files).and_call_original
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with('HOME', nil).and_return(@dir)
+    described_class.take_missing
+
+    expect(described_class.installed_files.first(2)).to eq([regular, bold])
+    expect(["☃", "\ue0a0", '界', "\ue0ff", "\u{10ffff}"].map { |character| resolver.glyph_font(character, primary, {})&.path })
+      .to eq([regular, regular, decor, nil, nil])
+    expect(described_class.take_missing).to eq(["\ue0ff", "\u{10ffff}"])
+    described_class.new(-> { 'magick' }).glyph_font("\ue0ff", primary, {})
+    expect(described_class.take_missing).to eq([])
+  ensure
+    described_class.instance_variable_set(:@installed_files, nil)
   end
 
   it 'draws emoji with a color font even when the primary font has them' do

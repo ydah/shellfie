@@ -212,6 +212,17 @@ module Shellfie
                    generate_static_image(config, output_path, format, options)
                  end
         warn "Generated: #{result}" if announce && output_path != '-' && !options.quiet
+        warn_missing_characters unless options.quiet || (VECTOR_FORMATS + SEMANTIC_FORMATS).include?(format)
+      end
+
+      def warn_missing_characters
+        missing = Rendering::FontResolver.take_missing
+        return if missing.empty?
+
+        names = missing.first(5).map { |grapheme| grapheme.codepoints.map { |codepoint| format('U+%04X', codepoint) }.join(' ') }
+        names << "#{missing.size - names.size} more" if missing.size > names.size
+        hint = '; icons need a Nerd Font' if missing.join.match?(/\p{Co}/)
+        warn "Warning: no installed font can draw #{names.join(', ')}#{hint}"
       end
 
       def verify_rendered_output(config, output_path, animate:, format:, options:)

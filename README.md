@@ -73,7 +73,7 @@ gem install shellfie
 - Ruby 3.0+
 - ImageMagick
 - ffmpeg for MP4, WebM, and APNG output
-- Fonts that cover the text you render; Linux needs, for example, Noto Sans CJK for Japanese and Noto Color Emoji for emoji
+- Fonts that cover the text you render; Linux needs, for example, Noto Sans CJK for Japanese and Noto Color Emoji for emoji, and icons need a [Nerd Font](https://www.nerdfonts.com/). Shellfie warns about characters that no font has
 
 SVG and HTML output, static or animated, works without ImageMagick and ffmpeg.
 

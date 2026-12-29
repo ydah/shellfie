@@ -38,8 +38,12 @@ module Shellfie
         'C:/Windows/Fonts/seguiemj.ttf'
       ].freeze
 
+      ICON_FONT = /mono|nerd|powerline/i.freeze
+      private_constant :ICON_FONT
+
       @available_fonts = {}
       @font_files = {}
+      @missing = {}
       @mutex = Mutex.new
 
       def self.available_fonts(command)
@@ -54,6 +58,24 @@ module Shellfie
 
       def self.font_file(path)
         @mutex.synchronize { @font_files.fetch(path) { @font_files[path] = FontFile.load(path) } }
+      end
+
+      # ImageMagick from Homebrew does not list the fonts that people install on macOS.
+      def self.installed_files
+        @installed_files ||= ["#{ENV.fetch('HOME', nil)}/Library/Fonts", '/Library/Fonts'].uniq.flat_map do |directory|
+          Dir.glob('**/*.{ttf,otf,ttc}', base: directory).map { |name| File.join(directory, name) }
+        end.sort_by { |path| [ICON_FONT, /regular/i].map { |name| File.basename(path).match?(name) ? 0 : 1 } << path }.freeze
+      end
+
+      def self.report_missing(grapheme)
+        @mutex.synchronize { @missing[grapheme] ||= :new }
+      end
+
+      # The characters that no font could draw since the last call, without those of earlier calls.
+      def self.take_missing
+        @mutex.synchronize do
+          @missing.select { |_grapheme, state| state == :new }.keys.each { |grapheme| @missing[grapheme] = :taken }
+        end
       end
 
       def initialize(command_provider)
@@ -113,7 +135,15 @@ module Shellfie
         return if primary_file.nil? || primary_file.covers?(grapheme)
 
         first_covering(grapheme, configured_files(font_config[:fallback_family]) + GLYPH_FALLBACK_FILES) ||
-          first_covering(grapheme, available_fonts.values.compact)
+          first_covering(grapheme, available_fonts.values.compact) ||
+          first_covering(grapheme, installed_files(grapheme)) ||
+          self.class.report_missing(grapheme).then { nil }
+      end
+
+      # Fonts for other purposes have unrelated glyphs at the private codepoints of icons.
+      def installed_files(grapheme)
+        files = self.class.installed_files
+        grapheme.match?(/\p{Co}/) ? files.select { |path| File.basename(path).match?(ICON_FONT) } : files
       end
 
       def configured_files(name)
