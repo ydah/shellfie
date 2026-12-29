@@ -7,6 +7,7 @@
 - Add `generate --text`, which renders the output of any command or a log file without a configuration, with `--command` to show the command above it.
 - Add `shellfie run -o PATH -- COMMAND`, which runs a command in a terminal and renders its output in color. Animations play the output with its original timing, `--idle-time-limit` shortens long waits, and `--columns` and `--rows` set the size of the terminal.
 - Add `--head` and `--tail` to `generate --text` and `run --` to shorten long output.
+- Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title` to `generate`, `run`, `record`, and `replay`.
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
 - Add CJK text and color emoji, including flags, keycaps, skin tones, and joined emoji, to raster output by choosing fonts by glyph coverage.

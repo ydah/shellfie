@@ -28,6 +28,26 @@ RSpec.describe Shellfie::CLI do
       expect { cli.run }.to output(/Usage:/).to_stdout
     end
 
+    it 'shows the colors of themes only in a terminal' do
+      list = lambda do |tty|
+        output = StringIO.new
+        allow(output).to receive(:tty?).and_return(tty)
+        original = $stdout
+        $stdout = output
+        described_class.new(['themes']).run
+        output.string
+      ensure
+        $stdout = original
+      end
+
+      allow(ENV).to receive(:key?).and_call_original
+      allow(ENV).to receive(:key?).with('NO_COLOR').and_return(false)
+      expect(list.call(false)).to include("  nord\n").and(satisfy { |text| !text.include?("\e") })
+      expect(list.call(true)).to match(/^  nord +\e\[48;2;46;52;64m  \e\[38;2;216;222;233m█+.*\e\[0m$/)
+      allow(ENV).to receive(:key?).with('NO_COLOR').and_return(true)
+      expect(list.call(true)).not_to include("\e")
+    end
+
     it 'lists themes' do
       cli = described_class.new(['themes'])
       expect { cli.run }.to output(/macos.*dracula/m).to_stdout

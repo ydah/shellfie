@@ -8,6 +8,7 @@ module Shellfie
   class CLI
     module Info
       VALIDATION_FORMATS = %w[text json sarif junit].freeze
+      SWATCH_COLORS = %i[foreground red green yellow blue magenta cyan].freeze
 
       private
 
@@ -19,12 +20,22 @@ module Shellfie
       def run_themes
         puts 'Available themes:'
         puts
-        Themes::Registry.available_themes.each { |theme| puts "  #{theme}" }
+        Themes::Registry.available_themes.each { |theme| puts theme_line(theme, theme: theme) }
         puts
         puts 'Available color schemes:'
-        Themes::Registry.available_color_schemes.each { |scheme| puts "  #{scheme}" }
+        Themes::Registry.available_color_schemes.each { |scheme| puts theme_line(scheme, color_scheme: scheme) }
         puts
         puts 'Use: shellfie generate config.yml -o output.png -t THEME_NAME'
+      end
+
+      # Terminals also show the colors on the background of the theme.
+      def theme_line(name, **options)
+        return "  #{name}" unless $stdout.tty? && !ENV.key?('NO_COLOR')
+
+        colors = Themes::Registry.resolve(Config.new(**options)).colors
+        rgb = ->(key) { colors[key].delete_prefix('#').scan(/../).first(3).map(&:hex).join(';') }
+        swatches = SWATCH_COLORS.map { |key| "\e[38;2;#{rgb.call(key)}m███" }.join
+        format('  %-17s', name) + "\e[48;2;#{rgb.call(:background)}m  #{swatches}  \e[0m"
       end
 
       def run_validate(options)
