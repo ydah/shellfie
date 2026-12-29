@@ -59,6 +59,16 @@ RSpec.describe 'raster text and layers', :integration do
     cache&.cleanup
   end
 
+  it 'marks neighbouring selected lines without a seam' do
+    base = config('', window: { width: 120, height: 80 })
+    lines = [Shellfie::Line.new(output: ' ', selected: true), Shellfie::Line.new(output: ' ', selected: true), Shellfie::Line.new(output: ' ')]
+    rows = pixels(Shellfie::Config.new(base.to_h.merge(lines: lines)))
+    height = rows.index { |row| row[60] != rows[1][60] }
+    expect(rows[1][60]).not_to eq(rows.last[60])
+    expect(height % 2).to eq(0)
+    expect(rows.first(height).flatten(1).uniq.size).to eq(1)
+  end
+
   it 'leaves out text settings that have not changed' do
     command = Shellfie::Rendering::ImageMagickCommandBuilder.convert
     command.fill('red').kerning(0).fill('red').kerning('0').fill('blue').fill('red')

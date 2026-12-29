@@ -63,6 +63,12 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o old.svg/new.svg] => [5, 'Output directory is not writable'],
       %w[ok.yml -o new.svg --command ls] => [1, '--command requires --text'],
       %w[ok.yml -o new.svg --tail 2] => [1, '--head and --tail require --text'],
+      %w[ok.yml -o new.svg --highlight 2] => [1, '--highlight requires --text'],
+      %w[ok.yml -o new.svg --text --highlight 3-2] => [2, 'highlight must be line numbers, such as 3,5-7'],
+      %w[ok.yml -o new.svg --text --highlight 1,] => [2, 'highlight must be line numbers, such as 3,5-7'],
+      %w[ok.yml -o new.svg --text --highlight 0] => [2, 'highlight must be line numbers, such as 3,5-7'],
+      %w[ok.yml -o new.svg --text --highlight 1-999999] => [1, 'Line 999999 cannot be highlighted'],
+      %w[ok.yml -o new.gif --text --animate --highlight 1] => [1, '--highlight requires a still image'],
       %w[ok.yml -o new.svg --text --head 0] => [2, 'the number of lines must be positive'],
       %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
@@ -149,6 +155,20 @@ RSpec.describe Shellfie::CLI do
         File.write('out.log', "\e[A#{"\n" * 50_000}")
         expect(shellfie('generate', 'out.log', '--text', '-o', 'x.svg'))
           .to eq([1, '', "Error: Text that moves the cursor is too long (max 50000 lines)\n"])
+      end
+
+      it 'highlights lines by their number in the whole output and keeps colors' do
+        marked = lambda do |*options|
+          svg = text("one\n\e[31mtwo\nthree\nfour\n\e[0mfive", *options, format: 'svg')
+          selection = Regexp.escape(Shellfie::Themes::Registry.resolve(Shellfie::Config.new).colors[:selection])
+          svg.scan(/<rect [^>]*fill="#{selection}"\/>\s*<text ([^>]*)>([^<]*)</).map { |attributes, words| [words, attributes[/fill="([^"]*)"/, 1]] }
+        end
+        red = marked.call('--highlight', '2').last.last
+
+        expect(marked.call('--highlight', '1,3-4').map(&:first)).to eq(%w[one three four])
+        expect(marked.call('--highlight', '1,3-4').map { |_words, color| color == red }).to eq([false, true, true])
+        expect(marked.call('--highlight', '1,2,4', '--head', '1', '--tail', '2', '--command', 'x').map(&:first)).to eq(%w[one four])
+        expect(text("1\n2\n3", '--highlight', '2')).to eq("1\n2\n3\n")
       end
 
       it 'keeps the first and last lines and their colors' do

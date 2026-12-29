@@ -7,6 +7,7 @@
 - Add `generate --text`, which renders the output of any command or a log file without a configuration, with `--command` to show the command above it.
 - Add `shellfie run -o PATH -- COMMAND`, which runs a command in a terminal and renders its output in color. Animations play the output with its original timing, `--idle-time-limit` shortens long waits, and `--columns` and `--rows` set the size of the terminal.
 - Add `--head` and `--tail` to `generate --text` and `run --` to shorten long output.
+- Add `--highlight` to `generate --text` and `run --` to mark lines of the output.
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title` to `generate`, `run`, `record`, and `replay`.
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
@@ -31,6 +32,7 @@
 
 ### Fixed
 
+- Remove the thin line between neighbouring selected lines in raster output.
 - Fix `Argument list too long` errors for images with a few hundred lines of Japanese or other text outside the primary font.
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.

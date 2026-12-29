@@ -43,6 +43,7 @@ module Shellfie
         raise ConfigError, 'Input file is required' if input_files.empty?
         raise ConfigError, '--command requires --text' if options.command && !options.text
         raise ConfigError, '--head and --tail require --text' if (options.head || options.tail) && !options.text
+        raise ConfigError, '--highlight requires --text' if options.highlight && !options.text
         raise ConfigError, 'Output is required when reading stdin' if !options.output && input_files.include?('-')
         if options.output == '-' && input_files.size > 1
           raise ConfigError,
@@ -82,7 +83,7 @@ module Shellfie
         return Parser.parse(input_file) unless options.text
 
         TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate,
-                                    head: options.head, tail: options.tail)
+                                    head: options.head, tail: options.tail, highlight: options.highlight)
       end
 
       def render_format_for(options, animate, default_output:)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'set'
+
 module Shellfie
   class CLI
     # Turns plain terminal output, such as `ls --color | shellfie generate - --text`, into a configuration.
@@ -20,14 +22,22 @@ module Shellfie
         config(read(path), **options)
       end
 
-      def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, command: nil, theme: nil, animate: false)
+      def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, command: nil, theme: nil,
+                 animate: false)
+        raise ConfigError, '--highlight requires a still image' if highlight && animate
+
         content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub, columns).sub(/(?:\r?\n)+\z/, '')
+        total = content.count("\n") + 1
         content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?
 
         lines = []
         lines << Line.new(prompt: PROMPT, command: command) if command
-        lines << Line.new(output: content) unless content.empty?
+        if highlight
+          lines.concat(highlight_lines(content, visible_numbers(highlight, total, head, tail).to_set))
+        elsif !content.empty?
+          lines << Line.new(output: content)
+        end
         fitted = fit({ theme: theme || Config::DEFAULTS[:theme], lines: lines }, columns)
         animate && command ? type_command(fitted) : fitted
       end
@@ -70,12 +80,40 @@ module Shellfie
         omitted = lines.size - head - tail
         return content unless omitted.positive?
 
-        # Only the last use of a sequence matters, and all of them could exceed the limit on characters.
-        styles = lines.first(head + omitted).join.scan(STYLE).reverse.uniq.reverse.join
+        styles = last_styles(lines.first(head + omitted).join)
         noun = omitted == 1 ? 'line' : 'lines'
         last = lines.last(tail)
         last = ["\e[0m#{styles}#{last.first}", *last.drop(1)] unless last.empty?
         [*lines.first(head), "\e[0;2m... #{omitted} #{noun} omitted ...\e[0m", *last].join("\n")
+      end
+
+      # Returns where the lines of the whole output are after `crop`, which puts one line in place of the omitted ones.
+      def visible_numbers(ranges, total, head, tail)
+        missing = ranges.map(&:end).max
+        raise ConfigError, "Line #{missing} cannot be highlighted because the output has #{total} lines" if missing > total
+
+        omitted = head || tail ? [total - head.to_i - tail.to_i, 0].max : 0
+        ranges.flat_map(&:to_a).filter_map do |number|
+          next number if omitted.zero? || number <= head.to_i
+
+          number - omitted + 1 if number > head.to_i + omitted
+        end
+      end
+
+      def highlight_lines(content, numbers)
+        styles = ''
+        rows = content.split("\n", -1).each.with_index(1)
+        rows.chunk_while { |(_, left), (_, right)| numbers.include?(left) == numbers.include?(right) }.map do |group|
+          text = group.map(&:first).join("\n")
+          line = Line.new(output: "#{styles}#{text}", selected: numbers.include?(group.first.last))
+          styles = last_styles(styles + text)
+          line
+        end
+      end
+
+      # Only the last use of a sequence matters, and all of them could exceed the limit on characters.
+      def last_styles(text)
+        text.scan(STYLE).reverse.uniq.reverse.join
       end
 
       def type_command(config)
@@ -99,7 +137,7 @@ module Shellfie
         width = (columns * font[:size] * 0.6).ceil + 1 + (Config::DEFAULTS[:window][:padding] * 2)
         Config.new(**values, window: { width: [width, MIN_WIDTH].max, overflow: 'wrap' })
       end
-      private_class_method :read, :redraw, :crop, :type_command, :fit, :build
+      private_class_method :read, :redraw, :crop, :visible_numbers, :highlight_lines, :last_styles, :type_command, :fit, :build
     end
   end
 end

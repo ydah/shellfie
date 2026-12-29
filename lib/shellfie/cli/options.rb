@@ -14,6 +14,7 @@ module Shellfie
       :command,
       :head,
       :tail,
+      :highlight,
       :columns,
       :rows,
       :title,

@@ -275,8 +275,8 @@ module Shellfie
           result << {
             x1: x,
             y1: top,
-            x2: x + geometry[:scaled_width] - (geometry[:scaled_padding] * 2),
-            y2: top + geometry[:scaled_line_height]
+            x2: x + geometry[:scaled_width] - (geometry[:scaled_padding] * 2) - 1,
+            y2: top + geometry[:scaled_line_height] - 1
           }
         end
         return if rectangles.empty?

@@ -12,7 +12,7 @@ module Shellfie
       private
 
       def run_session(options)
-        option = %i[head tail columns rows idle_time_limit].find { |name| options[name] }
+        option = %i[head tail highlight columns rows idle_time_limit].find { |name| options[name] }
         raise ConfigError, "--#{option.to_s.tr('_', '-')} requires a command after --" if option
 
         capture_live_session(options, recording: false)
@@ -29,6 +29,8 @@ module Shellfie
         raise DependencyError, 'Live sessions are not supported on native Windows' if Gem.win_platform?
 
         path, format, output = resolved.first
+        raise ConfigError, '--highlight requires a still image' if options.highlight && output[:animate]
+
         apply_overrides(Config.new, options)
         size = { columns: options.columns || Program::COLUMNS, rows: options.rows || Program::ROWS }
         events, status = Program.run(@program, **size)
@@ -43,7 +45,7 @@ module Shellfie
           config = TextInput.play(recording, command: command, theme: options.theme)
         else
           config = TextInput.config(events.map { |event| event[:text] }.join,
-                                    columns: size[:columns], head: options.head, tail: options.tail,
+                                    columns: size[:columns], head: options.head, tail: options.tail, highlight: options.highlight,
                                     command: command, theme: options.theme, animate: animate)
         end
         write_rendered_output(apply_overrides(config, options), path, animate: animate, format: format, options: options)

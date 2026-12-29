@@ -233,6 +233,9 @@ module Shellfie
           opts.on('--tail N', Integer, "Keep the last N lines of the output of #{source}") do |value|
             options.tail = parse_lines(value)
           end
+          opts.on('--highlight LINES', "Highlight lines of the output of #{source}, such as 3,5-7") do |value|
+            options.highlight = parse_line_ranges(value)
+          end
         end
 
         def appearance_options(opts, options)
@@ -305,6 +308,16 @@ module Shellfie
           return value if value.positive?
 
           raise ValidationError, 'the number of lines must be positive'
+        end
+
+        def parse_line_ranges(value)
+          value.split(',', -1).map do |part|
+            first, last = part.strip.match(/\A(\d+)(?:-(\d+))?\z/)&.captures
+            range = first.to_i..(last || first).to_i
+            raise ValidationError, 'highlight must be line numbers, such as 3,5-7' unless range.begin.positive? && range.any?
+
+            range
+          end
         end
 
         def parse_jobs(value)
