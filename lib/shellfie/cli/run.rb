@@ -61,11 +61,19 @@ module Shellfie
         capture_live_session(options, recording: true)
       end
 
+      def read_session(input)
+        Session::Config.parse(input)
+      rescue ParseError => e
+        raise if File.exist?(input) || %w[.yml .yaml].include?(File.extname(input).downcase)
+
+        raise ParseError, "#{e.message}; to run a command, use shellfie run -o PATH -- #{input}"
+      end
+
       def capture_live_session(options, recording:)
         input = @args.shift
         raise ConfigError, 'Session configuration is required' unless input
 
-        config = Session::Config.parse(input)
+        config = read_session(input)
         raise ConfigError,
               'mode: replay is not executable; use shellfie replay CASSETTE.json' if config.mode == 'replay'
 

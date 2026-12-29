@@ -41,6 +41,7 @@
 
 - Remove the thin line between neighbouring selected lines in raster output.
 - Say how to shorten output that is too long, and that animated formats need `--animate`.
+- Say when `--text`, `replay`, or `--` is needed to render the given input.
 - List the available names when a color scheme or window theme is unknown, and suggest a command when one is misspelled.
 - Print only `Interrupted` when Ctrl-C stops an animation, instead of errors from the threads that draw it.
 - Apply sequences that insert, erase, or repeat characters in `generate --text` and `run --`, and drop a byte order mark.

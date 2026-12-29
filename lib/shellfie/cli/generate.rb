@@ -83,11 +83,21 @@ module Shellfie
       end
 
       def read_input(input_file, options)
-        return Parser.parse(input_file) unless options.text
+        return read_configuration(input_file) unless options.text
 
         TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate,
                                     head: options.head, tail: options.tail, highlight: options.highlight,
                                     font: font_overrides(options))
+      end
+
+      def read_configuration(input_file)
+        Parser.parse(input_file)
+      rescue ParseError, ValidationError => e
+        extension = File.extname(input_file).downcase
+        raise if %w[.yml .yaml].include?(extension) || !(input_file == '-' || File.file?(input_file))
+
+        hint = extension == '.cast' ? 'use shellfie replay for recordings' : 'add --text to render terminal output'
+        raise e.class, "#{e.message}; #{hint}"
       end
 
       def font_overrides(options)

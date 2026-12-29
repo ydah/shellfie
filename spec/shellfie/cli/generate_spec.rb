@@ -72,6 +72,9 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --font-size 0] => [2, 'font size must be between 1 and 200'],
       %w[ok.yml -o new.svg --text --head 0] => [2, 'the number of lines must be positive'],
       %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
+      %w[out.log -o new.svg] => [2, 'must be a YAML mapping; add --text to render terminal output'],
+      %w[demo.cast -o new.svg] => [2, '; use shellfie replay for recordings'],
+      %w[missing.log -o new.svg] => [2, "Configuration file not found: missing.log\n"],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
       %w[ok.yml --preset nope] => [2, 'preset must be one of: readme'],
       %w[ok.yml -o new.svg --theme nope] => [2, "Invalid theme 'nope'"],
@@ -84,6 +87,8 @@ RSpec.describe Shellfie::CLI do
       it "rejects #{args.join(' ')} without writing anything" do
         Dir.mkdir('full')
         File.write('full/notes.txt', 'keep')
+        File.write('out.log', "done\n")
+        File.write('demo.cast', %({"version":2,"width":80,"height":24}\n[0.1,"o","a"]\n))
         File.write('old.svg', 'keep')
         contents = -> { Dir.glob('**/*').to_h { |path| [path, File.file?(path) && File.read(path)] } }
         before = contents.call

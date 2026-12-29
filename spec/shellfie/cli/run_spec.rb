@@ -72,6 +72,7 @@ RSpec.describe Shellfie::CLI do
       [5, 'Refusing to replace a non-Shellfie directory'],
     [%w[run session.yml --force], { outputs: [{ path: 'full', format: 'svg' }] }] => [5, 'Output path is a directory'],
     [%w[record session.yml --cassette full --force], {}] => [5, 'Output path is a directory'],
+    [%w[run ls -o a.svg], {}] => [2, 'Session file not found: ls; to run a command, use shellfie run -o PATH -- ls'],
     [%w[run session.yml -o a.jpg], {}] => [2, 'format must be one of'],
     [%w[run session.yml -o a.svg --color-scheme nope], {}] => [2, 'Invalid color_scheme'],
     [%w[run session.yml -o a.svg --yaml x.yml], {}] => [1, 'invalid option: --yaml'],
