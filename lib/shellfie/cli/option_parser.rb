@@ -141,8 +141,8 @@ module Shellfie
         def generate_parser(options)
           ::OptionParser.new do |opts|
             opts.banner = 'Usage: shellfie generate INPUT_FILE [options]'
-            opts.on('-o', '--output PATH', 'Output path or {name}-{theme}-{scale}.{format} template') do |path|
-              options.output = path
+            opts.on('-o', '--output PATH', 'Output path or {name}-{theme}-{scale}.{format} template; repeatable') do |path|
+              options.output = [*options.output, path]
             end
             opts.on('--text', 'Read INPUT_FILE as terminal output instead of YAML') { options.text = true }
             opts.on('--command TEXT', 'Show a command above the output of --text') { |text| options.command = text }
@@ -270,7 +270,9 @@ module Shellfie
 
         def session_output_options(parser, options)
           appearance_options(parser, options)
-          parser.on('-o', '--output PATH', 'Output path (overrides config outputs)') { |path| options.output = path }
+          parser.on('-o', '--output PATH', 'Output path (overrides config outputs); repeatable') do |path|
+            options.output = [*options.output, path]
+          end
           parser.on('--format FORMAT', 'Output format') { |value| options.format = parse_output_format(value) }
           parser.on('-a', '--animate', 'Render the captured timeline') { options.animate = true }
           parser.on('--force', 'Overwrite existing outputs') { options.force = true }

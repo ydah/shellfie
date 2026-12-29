@@ -28,13 +28,19 @@ module Shellfie
         preflight_render_dependencies(resolved.map { |_path, format, _output| format })
         raise DependencyError, 'Live sessions are not supported on native Windows' if Gem.win_platform?
 
-        path, format, output = resolved.first
-        raise ConfigError, '--highlight requires a still image' if options.highlight && output[:animate]
+        if options.highlight && resolved.any? { |_path, _format, output| output[:animate] }
+          raise ConfigError, '--highlight requires a still image'
+        end
 
         apply_overrides(Config.new, options)
         size = { columns: options.columns || Program::COLUMNS, rows: options.rows || Program::ROWS }
         events, status = Program.run(@program, **size, max_bytes: TextInput.max_bytes(options))
         warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
+        resolved.each { |output| render_program_output(events, output, size: size, options: options) }
+      end
+
+      def render_program_output(events, resolved_output, size:, options:)
+        path, format, output = resolved_output
         command = Program.command_line(@program)
         animate = output[:animate]
         cast = %w[asciicast cast].include?(format)
@@ -102,8 +108,10 @@ module Shellfie
         raise ConfigError, 'Cassette file is required' unless input
 
         session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, from: options.from, to: options.to)
+        resolved = resolve_session_outputs([], base_dir: Dir.pwd, options: options)
+        preflight_session_artifacts(resolved, nil, nil, options: options, input_path: input)
         render_session_outputs(session, [], base_dir: Dir.pwd, theme: options.theme || 'macos', render: {},
-                                            options: options)
+                                            options: options, resolved: resolved)
       end
 
       def render_session_outputs(session, configured_outputs, base_dir:, theme:, render:, options:, resolved: nil)
@@ -146,7 +154,7 @@ module Shellfie
 
       def resolve_session_outputs(configured_outputs, base_dir:, options:, allow_empty: false)
         outputs = if options.output
-                    [{ path: options.output, format: options.format, animate: options.animate }]
+                    options.output.map { |path| { path: path, format: options.format, animate: options.animate } }
                   else
                     configured_outputs
                   end

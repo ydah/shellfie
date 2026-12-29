@@ -152,6 +152,8 @@ RSpec.describe Shellfie::CLI do
     expect(times(cast)).to eq([0.0, 0.5, 1.5])
     expect(shellfie(*%w[replay rec/a.json -o - --format txt --to 0.4])).to eq([0, "first\n", ''])
     expect(shellfie(*%w[replay rec/a.json --quiet])).to match([1, '', include('Output is required')])
+    expect(shellfie(*%w[replay rec/a.json -o new.svg -o x.txt])).to match([5, '', include('already exists')])
+    expect(File).not_to exist('new.svg')
     expect(shellfie(*%w[replay rec/a.json -o a.svg --theme ubuntu --color-scheme nord --background fc6,c39])).to match([0, '', /\AGenerated: /])
     expect(File.read('a.svg')).to include('#2e3440', 'stop-color="#fc6"', 'stop-color="#c39"')
     expect(runs).to eq([])
@@ -169,6 +171,14 @@ RSpec.describe Shellfie::CLI do
       expect(File.read('out.svg')).to include('My title', '>red<', 'xterm-256color a b')
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo', 'a b', '', "it's", '--quiet'))
         .to eq([0, "$ echo 'a b' '' it\\'s --quiet\na b  it's --quiet\n", ''])
+    end
+
+    it 'runs the command once for several outputs' do
+      expect(shellfie('run', '-o', 'a.txt', '-o', 'b.svg', '-o', 'c.cast', '--quiet', '--', 'echo x >> runs; echo hi')).to eq([0, '', ''])
+      expect(File.read('runs')).to eq("x\n")
+      expect(File.read('a.txt')).to end_with("hi\n")
+      expect(File.read('b.svg')).to include('>hi<')
+      expect(times(File.read('c.cast'))).not_to be_empty
     end
 
     it 'runs a single argument in a shell and reports its failure' do

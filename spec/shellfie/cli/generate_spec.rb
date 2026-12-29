@@ -300,6 +300,14 @@ RSpec.describe Shellfie::CLI do
       expect(config.lines.map(&:output)).to eq(['still'])
     end
 
+    it 'writes every output, and none when one of them cannot be written' do
+      expect(shellfie('generate', 'ok.yml', '-o', 'new.svg', '-o', '{name}.txt')).to eq([0, '', "Generated: new.svg\nGenerated: ok.txt\n"])
+      expect(File.read('ok.txt')).to eq("still\n")
+      expect(shellfie('generate', 'ok.yml', '-o', 'other.svg', '-o', 'new.svg')).to match([5, '', include('already exists: new.svg')])
+      expect(shellfie('generate', 'ok.yml', '-o', 'other.svg', '-o', './other.svg')).to match([1, '', include('same output: other.svg')])
+      expect(File).not_to exist('other.svg')
+    end
+
     it 'checks outputs without replacing them' do
       shellfie('generate', 'ok.yml', '-o', 'new.svg')
       expect(shellfie('generate', 'ok.yml', '-o', 'new.svg', '--check')).to eq([0, '', "Current: new.svg\n"])

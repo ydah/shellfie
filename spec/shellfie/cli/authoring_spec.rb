@@ -211,7 +211,7 @@ RSpec.describe Shellfie::CLI do
       File.write(included, "version: 2\nsteps: []\n")
       File.write(input, "version: 2\ninclude: steps.yml\nsteps: []\n")
       cli = described_class.new(['watch', input, '-o', File.join(dir, 'out.svg'), '--interval', '0.01'])
-      expect(cli).to receive(:run_session).with(have_attributes(output: File.join(dir, 'out.svg'), force: true))
+      expect(cli).to receive(:run_session).with(have_attributes(output: [File.join(dir, 'out.svg')], force: true))
       allow(cli).to receive(:sleep) { raise Interrupt }
 
       expect { cli.run }.to output(/Stopped/).to_stdout

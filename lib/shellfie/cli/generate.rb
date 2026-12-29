@@ -41,20 +41,22 @@ module Shellfie
 
       def validate_generate_request(input_files, options)
         raise ConfigError, 'Input file is required' if input_files.empty?
+
+        to_stdout = options.output&.include?('-')
         raise ConfigError, '--command requires --text' if options.command && !options.text
         raise ConfigError, '--head and --tail require --text' if (options.head || options.tail) && !options.text
         raise ConfigError, '--highlight requires --text' if options.highlight && !options.text
         raise ConfigError, 'Output is required when reading stdin' if !options.output && input_files.include?('-')
-        if options.output == '-' && input_files.size > 1
+        if to_stdout && input_files.size > 1
           raise ConfigError,
                 'stdout output supports only one input file'
         end
-        raise ConfigError, '--format is required when writing to stdout' if options.output == '-' && !options.format
-        if options.output == '-' && options.manifest
+        raise ConfigError, '--format is required when writing to stdout' if to_stdout && !options.format
+        if to_stdout && options.manifest
           raise ConfigError,
                 '--manifest cannot be used when writing output to stdout'
         end
-        raise ConfigError, '--check cannot write to stdout' if options.output == '-' && options.check
+        raise ConfigError, '--check cannot write to stdout' if to_stdout && options.check
         if options.check && (options.force || options.manifest)
           raise ConfigError,
                 '--check cannot be combined with --force or --manifest'
@@ -63,7 +65,8 @@ module Shellfie
 
       def build_render_jobs(input_files, options, default_output:)
         configs = input_files.to_h { |input_file| [input_file, apply_overrides(read_input(input_file, options), options)] }
-        input_files.map do |input_file|
+        each_output = (options.output || [nil]).map { |output| CLI::Options.new(**options.to_h, output: output) }
+        each_output.product(input_files).map do |options, input_file|
           config = configs.fetch(input_file)
           animate = animation_output?(config, options)
           format = render_format_for(options, animate, default_output: default_output)
@@ -101,8 +104,9 @@ module Shellfie
       end
 
       def validate_render_job_paths(jobs, input_paths)
-        duplicate = jobs.group_by(&:last).find { |_path, grouped| grouped.size > 1 }&.first
-        raise ConfigError, "Multiple inputs resolve to the same output: #{duplicate}" if duplicate
+        duplicate = jobs.map(&:last).group_by { |path| path == '-' ? path : canonical_output_path(path) }
+                        .values.find { |paths| paths.size > 1 }&.first
+        raise ConfigError, "Multiple renders resolve to the same output: #{duplicate}" if duplicate
 
         output_collision = jobs.find do |_config, _animate, _format, output_path|
           output_path != '-' && input_paths.include?(canonical_output_path(output_path))
