@@ -18,6 +18,7 @@
 
 ### Changed
 
+- Draw several animation frames in one ImageMagick run, which takes about half the time for long animations.
 - Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
 - Store only the changed part of each GIF frame, which makes long GIFs several times faster to build and smaller.
 - Encode WebM on several cores, which takes less than half the time at the same size and quality.

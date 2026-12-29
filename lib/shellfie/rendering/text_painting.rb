@@ -9,8 +9,13 @@ module Shellfie
       def draw_content(convert, geometry)
         content_y = content_origin_y(geometry)
         draw_selected_backgrounds(convert, geometry, content_y)
+        draw_lines(convert, geometry, 0...geometry[:lines].size)
+      end
 
-        geometry[:lines].each_with_index do |line, index|
+      def draw_lines(convert, geometry, indexes)
+        content_y = content_origin_y(geometry)
+        indexes.each do |index|
+          line = geometry[:lines][index]
           top = content_y + (index * geometry[:scaled_line_height])
           baseline = top + geometry[:scaled_font_size]
           x = geometry[:margin] + geometry[:scaled_padding]

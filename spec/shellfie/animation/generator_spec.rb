@@ -245,10 +245,12 @@ RSpec.describe Shellfie::Animation::Generator do
 
     it 'keeps frames in timeline order when they finish rendering out of order' do
       frames = Array.new(6) { |index| { lines: [Shellfie::Line.new(output: index.to_s)], delay: index + 1 } }
-      allow_any_instance_of(Shellfie::Renderer).to receive(:render) do |renderer, path, **|
-        index = renderer.config.lines.first.output.to_i
-        sleep((6 - index) * 0.005)
-        File.write(path, index.to_s)
+      allow_any_instance_of(Shellfie::Renderer).to receive(:render_layouts) do |_renderer, layouts, paths, **|
+        layouts.zip(paths) do |layout, path|
+          index = layout[:lines].first[:segments].first.text
+          sleep((6 - index.to_i) * 0.005)
+          File.write(path, index)
+        end
       end
 
       images = described_class.new(Shellfie::Config.new({})).send(

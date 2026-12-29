@@ -56,6 +56,11 @@ module Shellfie
       build_geometry(build_lines, scale: scale, shadow: shadow)
     end
 
+    # Draws layouts of the same window to PNG files.
+    def render_layouts(layouts, output_paths, transparent: false)
+      raster_painter.paint_frames(layouts, output_paths, transparent: transparent)
+    end
+
     def font_details
       font_resolver.details(theme.font)
     end

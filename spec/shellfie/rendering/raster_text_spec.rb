@@ -34,6 +34,31 @@ RSpec.describe 'raster text and layers', :integration do
     rows.each_index.select { |y| rows[y].any? { |pixel| pixel.max > 60 } }
   end
 
+  it 'draws several frames at once exactly like single frames' do
+    screens = [
+      ['same', "\e[31mred\e[0m 日本"], ['same', "\e[1mbold\e[0m"], ['same'], ["\e[4mother\e[0m", '%d \\ &amp;'], []
+    ].map { |output| config(output, window: { height: 90 }) }
+    taller = config('taller', window: { height: 120 })
+    selected = config('x', window: { height: 90 }).then do |base|
+      Shellfie::Config.new(base.to_h.merge(lines: [Shellfie::Line.new(output: 'x', selected: true)]))
+    end
+    cache = Shellfie::Rendering::ChromeCache.new
+
+    { screens => 262_144, [*screens, taller] => 262_144, [selected, *screens] => 262_144, screens.first(2) => 100 }
+      .each do |configs, limit|
+      stub_const('Shellfie::Rendering::RasterPainter::MAX_COMMAND_BYTES', limit)
+      renderers = configs.map { |frame| Shellfie::Renderer.new(frame, chrome_cache: cache) }
+      single = configs.map { |frame| pixels(frame, cache: cache) }
+      Dir.mktmpdir do |dir|
+        paths = Array.new(configs.size) { |index| File.join(dir, "#{index}.png") }
+        renderers.first.render_layouts(renderers.map { |renderer| renderer.layout(shadow: false) }, paths)
+        expect(paths.map { |path| MiniMagick::Image.open(path).get_pixels('RGB') }).to eq(single)
+      end
+    end
+  ensure
+    cache&.cleanup
+  end
+
   it 'keeps long text and text after spaces on the cell grid' do
     long = lit_columns(pixels(config('M' * 60)))
     expect(long.min).to be_between(0, 3)

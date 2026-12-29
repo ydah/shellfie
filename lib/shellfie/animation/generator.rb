@@ -23,7 +23,9 @@ module Shellfie
     class Generator
       FRAME_SLOTS = SizedQueue.new(Etc.nprocessors)
       VECTOR_FORMATS = %w[svg html].freeze
-      private_constant :FRAME_SLOTS
+      # Frames drawn by one ImageMagick process.
+      MAX_FRAME_BATCH = 8
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH
 
       attr_reader :config, :theme
 
@@ -112,11 +114,14 @@ module Shellfie
         complete = false
         visible_lines = fixed_visible_lines(frames)
 
-        images = map_in_threads(frames.each_with_index) do |frame, idx|
-          renderer = renderer_for(frame, visible_lines, chrome_cache: chrome_cache)
-          output_path = File.join(temp_dir, "frame_#{format('%04d', idx)}.png")
-          renderer.render(output_path, scale: scale, shadow: shadow, transparent: transparent)
-          { path: output_path, delay: frame[:delay] }
+        images = frames.each_with_index.map do |frame, idx|
+          { path: File.join(temp_dir, "frame_#{format('%04d', idx)}.png"), delay: frame[:delay] }
+        end
+        batch_size = (frames.size / FRAME_SLOTS.max.to_f).ceil.clamp(1, MAX_FRAME_BATCH)
+        map_in_threads(frames.zip(images).each_slice(batch_size)) do |*batch|
+          renderers = batch.map { |frame, _image| renderer_for(frame, visible_lines, chrome_cache: chrome_cache) }
+          layouts = renderers.map { |renderer| renderer.layout(scale: scale, shadow: shadow) }
+          renderers.first.render_layouts(layouts, batch.map { |_frame, image| image[:path] }, transparent: transparent)
         end
 
         complete = true

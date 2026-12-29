@@ -15,8 +15,8 @@ RSpec.describe Shellfie::Animation::Generator do
 
   # Records what would be rendered, so that no ImageMagick is needed.
   def fake_rendering
-    allow_any_instance_of(Shellfie::Renderer).to receive(:render) do |renderer, path, **|
-      File.write(path, renderer.config.lines.first.output)
+    allow_any_instance_of(Shellfie::Renderer).to receive(:render_layouts) do |_renderer, layouts, paths, **|
+      layouts.zip(paths) { |layout, path| File.write(path, layout[:lines].first[:segments].map(&:text).join) }
     end
   end
 

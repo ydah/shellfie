@@ -11,6 +11,10 @@ module Shellfie
       include TextPainting
       include WindowChromePainting
 
+      # Windows allows 32,767 characters, and macOS 1 MiB with the environment and pointers.
+      MAX_COMMAND_BYTES = Gem.win_platform? ? 30_000 : 262_144
+      private_constant :MAX_COMMAND_BYTES
+
       attr_reader :config, :theme, :font_resolver
 
       def initialize(config:, theme:, font_resolver:, chrome_cache: nil)
@@ -26,7 +30,56 @@ module Shellfie
         write_full_image(geometry, output_path, transparent: transparent)
       end
 
+      # Draws frames in one run, so that ImageMagick starts once and draws the lines they share once.
+      def paint_frames(geometries, output_paths, transparent:)
+        command = frames_command(geometries, output_paths, transparent: transparent) if geometries.size > 1
+        return command.call if command && command.command.sum { |argument| argument.bytesize + 1 } <= MAX_COMMAND_BYTES
+
+        middle = geometries.size / 2
+        return paint(geometries.first, output_paths.first, transparent: transparent) if middle.zero?
+
+        [0...middle, middle..].each do |range|
+          paint_frames(geometries[range], output_paths[range], transparent: transparent)
+        end
+      end
+
     private
+
+      # Returns nil when the frames need different windows or layers.
+      def frames_command(geometries, output_paths, transparent:)
+        return unless @chrome_cache
+        return if geometries.any? { |geometry| clip_content?(geometry) || geometry[:lines].any? { |line| line[:selected] } }
+
+        windows = geometries.map { |geometry| cached_chrome(geometry, transparent: transparent) }.uniq
+        return if windows.size > 1
+
+        shared = shared_line_count(geometries)
+        ImageMagickCommandBuilder.convert.tap do |convert|
+          convert << windows.first
+          draw_lines(convert, geometries.first, 0...shared)
+          geometries.zip(output_paths) do |geometry, output_path|
+            convert.stack do |frame|
+              frame << '+clone'
+              draw_lines(frame, geometry, shared...geometry[:lines].size)
+              trim_image(frame)
+              frame.write output_path
+            end
+            convert << '+delete'
+          end
+          convert << 'null:'
+        end
+      end
+
+      def shared_line_count(geometries)
+        first, *others = geometries.map { |geometry| geometry[:lines] }
+        (0...first.size).find { |index| others.any? { |lines| lines[index] != first[index] } } || first.size
+      end
+
+      def cached_chrome(geometry, transparent:)
+        @chrome_cache.fetch(geometry, transparent: transparent) do |path|
+          write_chrome_image(geometry, path, transparent: transparent)
+        end
+      end
 
       def write_full_image(geometry, output_path, transparent:)
         return write_direct_image(geometry, output_path, transparent: transparent) unless clip_content?(geometry)
@@ -55,9 +108,7 @@ module Shellfie
       end
 
       def write_cached_image(geometry, output_path, transparent:)
-        base_path = @chrome_cache.fetch(geometry, transparent: transparent) do |path|
-          write_chrome_image(geometry, path, transparent: transparent)
-        end
+        base_path = cached_chrome(geometry, transparent: transparent)
         return write_cached_direct_image(base_path, geometry, output_path) unless clip_content?(geometry)
 
         with_temp_png do |content_path|
@@ -118,11 +169,15 @@ module Shellfie
       end
 
       def finish_image(convert, output_path)
-        if config.window[:trim]
-          convert.trim
-          convert << '+repage'
-        end
+        trim_image(convert)
         ImageMagickCommandBuilder.output(convert, output_path)
+      end
+
+      def trim_image(convert)
+        return unless config.window[:trim]
+
+        convert.trim
+        convert << '+repage'
       end
 
       def canvas_background(transparent)
