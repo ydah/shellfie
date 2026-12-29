@@ -40,6 +40,8 @@ module Shellfie
         end
         fitted = fit(appearance(theme, font_size).merge(lines: lines), columns)
         animate && command ? type_command(fitted) : fitted
+      rescue ResourceLimitError => e
+        raise ResourceLimitError, "#{e.message}; shorten the output with --head or --tail"
       end
 
       # Types the command, and then plays the recording in a window that fits every screen of it.

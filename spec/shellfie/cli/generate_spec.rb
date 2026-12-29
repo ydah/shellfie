@@ -54,7 +54,7 @@ RSpec.describe Shellfie::CLI do
       %w[anim.yml -o seq --format png-sequence --manifest seq/m.json] => [1, 'conflicts with a PNG sequence directory'],
       %w[anim.yml -o seq/a --format png-sequence --manifest seq] => [1, 'conflicts with a PNG sequence directory'],
       %w[anim.yml -o full --format png-sequence --force] => [5, 'Refusing to replace a non-Shellfie directory: full'],
-      %w[ok.yml -o new.mp4] => [1, 'static output does not support .mp4'],
+      %w[ok.yml -o new.mp4] => [1, 'static output does not support .mp4; add --animate'],
       %w[anim.yml -o new.png] => [1, 'animated output does not support .png'],
       %w[anim.yml -o new.mp4 --transparent] => [1, 'MP4 output does not support transparency'],
       %w[ok.yml -o {name}-{nope}.svg] => [2, 'Unknown output template placeholder: {nope}'],
@@ -207,6 +207,10 @@ RSpec.describe Shellfie::CLI do
         colored = text("\e[31m1\n2\e[1m\n3\n\e[0m4", '--tail', '2', format: 'svg')
         plain = text("1\n2\n\e[1;31m3\e[0m\n4", '--tail', '2', format: 'svg')
         expect(colored).to eq(plain)
+        [70_000, 4_000].each do |count|
+          File.write('long.log', "line\n" * count)
+          expect(shellfie('generate', 'long.log', '--text', '-o', 'x.svg').last).to end_with("; shorten the output with --head or --tail\n")
+        end
         expect(text("#{"\e[32mok\e[39m\n" * 25_000}end", '--tail', '1')).to eq("... 25000 lines omitted ...\nend\n")
       end
 

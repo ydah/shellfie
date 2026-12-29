@@ -33,6 +33,7 @@
 ### Fixed
 
 - Remove the thin line between neighbouring selected lines in raster output.
+- Say how to shorten output that is too long, and that animated formats need `--animate`.
 - Fix `Argument list too long` errors for images with a few hundred lines of Japanese or other text outside the primary font.
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Draw the arrows of Powerline prompts without a patched font.
