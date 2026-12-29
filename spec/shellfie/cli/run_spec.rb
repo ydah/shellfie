@@ -75,7 +75,8 @@ RSpec.describe Shellfie::CLI do
     [%w[run session.yml -o a.jpg], {}] => [2, 'format must be one of'],
     [%w[run session.yml -o a.svg --color-scheme nope], {}] => [2, 'Invalid color_scheme'],
     [%w[run session.yml -o a.svg --yaml x.yml], {}] => [1, 'invalid option: --yaml'],
-    [%w[replay old.svg -o a.svg --idle-time-limit 0], {}] => [2, 'idle time limit must be positive']
+    [%w[replay old.svg -o a.svg --idle-time-limit 0], {}] => [2, 'idle time limit must be positive'],
+    [%w[replay old.svg -o a.svg --from=-1], {}] => [2, 'from must not be negative']
   }.each do |(args, options), (status, message)|
     it "rejects #{args.join(' ')} #{options[:outputs]&.map { |output| output[:path] }} before running commands" do
       session(**options)
@@ -149,6 +150,7 @@ RSpec.describe Shellfie::CLI do
     expect(shellfie(*%w[replay rec/c.json -o - --format txt])).to eq([0, "first\nsecond\n", ''])
     cast = shellfie(*%w[replay rec/a.json -o - --format cast --idle-time-limit 1])[1]
     expect(times(cast)).to eq([0.0, 0.5, 1.5])
+    expect(shellfie(*%w[replay rec/a.json -o - --format txt --to 0.4])).to eq([0, "first\n", ''])
     expect(shellfie(*%w[replay rec/a.json --quiet])).to match([1, '', include('Output is required')])
     expect(shellfie(*%w[replay rec/a.json -o a.svg --theme ubuntu --color-scheme nord])).to match([0, '', /\AGenerated: /])
     expect(File.read('a.svg')).to include('#2e3440')

@@ -33,7 +33,7 @@ module Shellfie
         false
       end
 
-      def parse(content, idle_limit: nil)
+      def parse(content, idle_limit: nil, from: nil, to: nil)
         header, *records = content.each_line.reject { |line| line.strip.empty? || line.start_with?('#') }
                                   .map { |line| JSON.parse(line) }
         raise TypeError, 'events must be arrays' unless records.all?(Array)
@@ -46,6 +46,7 @@ module Shellfie
         events = output_events(records, relative: relative)
         idle_limit ||= header['idle_time_limit']
         events = limit_idle(events, Float(idle_limit)) if idle_limit
+        events = clip(events, from, to)
         status = records.reverse.find { |_time, kind, _data| kind == 'x' }&.last
         { columns: columns, rows: rows, title: (header['title'] || 'Terminal Session').to_s,
           events: fit_frames(events, columns, rows), exit_status: status && Integer(status) }
@@ -55,6 +56,25 @@ module Shellfie
 
       def limit_idle(events, seconds)
         events.map { |event| event.merge(delay: [event[:delay], seconds].min) }
+      end
+
+      # Keeps what is shown between two times in seconds. The first event draws the screen as it was at the start.
+      def clip(events, from, to)
+        return events unless from || to
+
+        from ||= 0.0
+        to ||= Float::INFINITY
+        raise ValidationError, '--from must be before --to' if from.positive? && from >= to
+
+        clock = 0.0
+        timed = events.select { |event| event.fetch(:visible, true) }.map { |event| [event, clock, clock = (clock + event[:delay]).round(6)] }
+        before, shown = timed.partition { |_event, _start, finish| from.positive? && finish <= from }
+        raise ValidationError, "--from is after the end of the recording (#{clock.round(3)} seconds)" if shown.empty? && before.any?
+
+        earlier = before.map { |event,| event[:text] }.join
+        shown.select { |_event, start,| start <= to }.each_with_index.map do |(event, start, finish), index|
+          event.merge(text: index.zero? ? earlier + event[:text] : event[:text], delay: [finish, to].min - [start, from].max)
+        end
       end
 
       # ponytail: draws resized recordings on their largest screen; resize the emulator if that looks wrong.

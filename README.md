@@ -214,6 +214,13 @@ shellfie replay session.json -o session.gif --animate
 shellfie replay demo.cast -o demo.svg --animate --idle-time-limit 2
 ```
 
+`--from` and `--to` select a part of the recording in seconds, counted after long pauses are shortened. Still images show the screen at the end of that part:
+
+```bash
+shellfie replay demo.cast -o part.gif --from 5 --to 12.5
+shellfie replay demo.cast -o screen.png --to 12.5
+```
+
 ### Session Actions
 
 | Action | Purpose |

@@ -206,6 +206,13 @@ module Shellfie
             opts.banner = 'Usage: shellfie replay SESSION.json|RECORDING.cast [options]'
             session_output_options(opts, options)
             idle_option(opts, options)
+            { from: 'Start', to: 'Stop' }.each do |name, verb|
+              opts.on("--#{name} SECONDS", Float, "#{verb} at this time of the recording") do |value|
+                raise ValidationError, "#{name} must not be negative" if value.negative?
+
+                options[name] = value
+              end
+            end
           end
         end
 

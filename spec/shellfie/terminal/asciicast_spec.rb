@@ -39,6 +39,19 @@ RSpec.describe Shellfie::Terminal::Asciicast do
     expect(read(*records, idle_limit: 0.5).events.first[:delay]).to eq(0.5)
   end
 
+  it 'keeps only what is shown between two times' do
+    # Adding 0.1 and 0.2 gives slightly more than 0.3.
+    records = [header, [0, 'o', 'a'], [0.1, 'o', 'b'], [0.30000000000000004, 'o', 'c'], [2.0, 'o', 'd'], [5.0, 'o', 'e']]
+    events = ->(**options) { read(*records, **options).events.map { |event| [event[:text], event[:delay].round(3)] } }
+
+    expect(events.(to: 0.3)).to eq([['a', 0.1], ['b', 0.2], ['c', 0.0]])
+    expect(events.(from: 0.2, to: 3)).to eq([['ab', 0.1], ['c', 1.7], ['d', 1.0]])
+    expect(events.(from: 0.3)).to eq([['abc', 1.7], ['d', 3.0], ['e', 0.0]])
+    expect(events.(to: 1, idle_limit: 0.5)).to eq([['a', 0.1], ['b', 0.2], ['c', 0.5], ['d', 0.2]])
+    expect { events.(from: 6) }.to raise_error(Shellfie::ValidationError, '--from is after the end of the recording (5.0 seconds)')
+    expect { events.(from: 2, to: 2) }.to raise_error(Shellfie::ValidationError, '--from must be before --to')
+  end
+
   it 'joins rapid output so that long recordings fit the frame limit' do
     output = Array.new(20_000) { |index| [index * 0.01, 'o', (index % 10).to_s] }
     session = read(header, *output)

@@ -42,6 +42,8 @@ module Shellfie
       :cassette,
       :yaml,
       :idle_time_limit,
+      :from,
+      :to,
       keyword_init: true
     )
   end
