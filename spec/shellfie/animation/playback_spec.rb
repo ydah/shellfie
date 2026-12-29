@@ -209,7 +209,7 @@ RSpec.describe Shellfie::Animation::Generator do
 
     identify = lambda do |config|
       described_class.new(config).generate('out.gif', shadow: false)
-      delays = MiniMagick::Image.open('out.gif').layers.map { |layer| Integer(layer['%T']) }
+      delays = MiniMagick::Image.new('out.gif').layers.map { |layer| Integer(layer['%T']) }
       [delays, File.binread('out.gif')[/NETSCAPE2\.0\x03\x01(..)/mn, 1]&.unpack1('v')]
     end
 
