@@ -6,7 +6,7 @@ require_relative '../rendering/image_magick_command_builder'
 module Shellfie
   module Animation
     class GIFPalette
-      SAMPLED_FRAMES = 16
+      SAMPLED_FRAMES = 4
       private_constant :SAMPLED_FRAMES
 
       def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder)

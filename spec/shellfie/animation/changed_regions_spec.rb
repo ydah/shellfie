@@ -8,13 +8,14 @@ require 'shellfie/dependency_checker'
 RSpec.describe Shellfie::Animation::ChangedRegions, :integration do
   before { skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available? }
 
-  def frame(dir, name, *drawing, size: '30x20', background: 'xc:#101010')
-    File.join(dir, "#{name}.png").tap do |path|
+  def frame(dir, name, *drawing, size: '30x20', background: 'xc:#101010', type: 'png32')
+    File.join(dir, "#{name}.#{type.delete('0-9')}").tap do |path|
       MiniMagick.convert do |convert|
         convert.size size
         convert << background
         convert.merge!(['-alpha', 'set', *drawing])
-        convert << "png32:#{path}"
+        convert.depth 8
+        convert << "#{type}:#{path}"
       end
     end
   end
@@ -52,6 +53,22 @@ RSpec.describe Shellfie::Animation::ChangedRegions, :integration do
         end
         expect(pixels.first.bytesize).to eq(width * height * 4)
         expect(pixels.first).to eq(pixels.last)
+      end
+    end
+  end
+
+  it 'reads frames of plain pixels, with and without colors' do
+    drawings = { orange: 'point 3,4 point 5,9', '#0080ff': 'rectangle 1,1 28,18', red: 'point 0,0' }
+    [drawings, drawings.transform_keys { |color| { orange: :white, red: :gray }.fetch(color, :black) }].each do |frames|
+      Dir.mktmpdir('shellfie-regions') do |dir|
+        png, pam = %w[png32 pam].map do |type|
+          paths = frames.each_with_index.map { |(color, drawing), index| frame(dir, index, '-fill', color.to_s, '-draw', drawing, type: type) }
+          regions(*paths).map do |*area, image|
+            [area, IO.popen(MiniMagick.convert.merge!([image, '-depth', '8', 'rgba:-']).command, 'rb', &:read)]
+          end
+        end
+        expect(png.size).to eq(3)
+        expect(pam).to eq(png)
       end
     end
   end

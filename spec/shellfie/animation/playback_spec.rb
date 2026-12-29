@@ -204,6 +204,23 @@ RSpec.describe Shellfie::Animation::Generator do
     end
   end
 
+  it 'makes the same GIF when plain pixels would fill the disk' do
+    skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
+
+    kinds = []
+    allow_any_instance_of(Shellfie::Renderer).to receive(:render_layouts).and_wrap_original do |original, layouts, paths, **options|
+      kinds << paths.map { |path| File.extname(path) }.uniq
+      original.call(layouts, paths, **options)
+    end
+    files = [512 * 1024 * 1024, 0].map do |limit|
+      stub_const('Shellfie::Animation::Generator::MAX_RAW_BYTES', limit)
+      described_class.new(config([50, 50, 50])).generate('out.gif', shadow: false)
+      File.binread('out.gif')
+    end
+    expect(kinds.uniq).to eq([['.pam'], ['.png']])
+    expect(files.uniq.size).to eq(1)
+  end
+
   it 'encodes GIF timing and loops and keeps every frame of slow animations' do
     skip 'ImageMagick is not installed' unless Shellfie::DependencyChecker.imagemagick_available?
 

@@ -3,6 +3,7 @@
 require 'open3'
 require 'tempfile'
 require_relative '../errors'
+require_relative 'frame_file'
 
 module Shellfie
   module Animation
@@ -45,8 +46,8 @@ module Shellfie
       end
 
       # Video needs even sizes; repeats the last column or row, because plain padding shows as a black line.
-      def self.even_size(png)
-        width, height = File.binread(png, 8, 16).unpack('N2')
+      def self.even_size(path)
+        width, height = FrameFile.size(path)
         return [] if width.even? && height.even?
 
         ['format=gbrap', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', "fillborders=right=#{width % 2}:bottom=#{height % 2}:mode=smear"]

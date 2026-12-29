@@ -25,7 +25,9 @@ module Shellfie
       VECTOR_FORMATS = %w[svg html].freeze
       # Frames drawn by one ImageMagick process.
       MAX_FRAME_BATCH = 8
-      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH
+      # Plain pixels are faster than PNG, but take 4 bytes each on the disk.
+      MAX_RAW_BYTES = 512 * 1024 * 1024
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES
 
       attr_reader :config, :theme
 
@@ -49,8 +51,9 @@ module Shellfie
         begin
           frames = prepared_frames(scale: scale, shadow: shadow)
           DependencyChecker.configure_mini_magick(timeout: 30 + frames.size)
+          raw = extension != 'png-sequence' && raw_bytes(frames, scale: scale, shadow: shadow) <= MAX_RAW_BYTES
           images = render_frames(frames, scale: scale, shadow: shadow, transparent: transparent,
-                                         chrome_cache: chrome_cache)
+                                         chrome_cache: chrome_cache, extension: raw ? 'pam' : 'png')
           write_animation(images, output_path, extension, io: io)
         ensure
           cleanup_temp_files(images)
@@ -109,13 +112,13 @@ module Shellfie
         end
       end
 
-      def render_frames(frames, scale:, shadow:, transparent:, chrome_cache:)
+      def render_frames(frames, scale:, shadow:, transparent:, chrome_cache:, extension: 'png')
         temp_dir = Dir.mktmpdir('shellfie')
         complete = false
         visible_lines = fixed_visible_lines(frames)
 
         images = frames.each_with_index.map do |frame, idx|
-          { path: File.join(temp_dir, "frame_#{format('%04d', idx)}.png"), delay: frame[:delay] }
+          { path: File.join(temp_dir, "frame_#{format('%04d', idx)}.#{extension}"), delay: frame[:delay] }
         end
         batch_size = (frames.size / FRAME_SLOTS.max.to_f).ceil.clamp(1, MAX_FRAME_BATCH)
         map_in_threads(frames.zip(images).each_slice(batch_size)) do |*batch|
@@ -363,6 +366,10 @@ module Shellfie
 
         raise ResourceLimitError,
               "Animation temporary data is too large (#{estimated_bytes} bytes, max #{config.limits[:max_temp_bytes]})"
+      end
+
+      def raw_bytes(frames, scale:, shadow:)
+        maximum_frame_pixels(frames, scale: scale, shadow: shadow) * frames.size * 4
       end
 
       def validate_encoded_frame_count(frames)

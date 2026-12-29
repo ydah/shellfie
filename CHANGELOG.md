@@ -21,6 +21,7 @@
 ### Changed
 
 - Draw several animation frames in one ImageMagick run, which takes about half the time for long animations.
+- Keep animation frames as plain pixels while they fit in 512 MB of temporary files, and choose GIF colors from fewer pixels, which roughly halves the CPU time of animations.
 - Draw neighbouring Japanese and other fallback characters together, which makes long text in those scripts several times faster to render.
 - Draw long images in fewer ImageMagick runs, which takes about a fifth less CPU time for hundreds of colored lines.
 - Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
