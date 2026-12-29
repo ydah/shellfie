@@ -212,7 +212,18 @@ module Shellfie
                    generate_static_image(config, output_path, format, options)
                  end
         warn "Generated: #{result}" if announce && output_path != '-' && !options.quiet
-        warn_missing_characters unless options.quiet || (VECTOR_FORMATS + SEMANTIC_FORMATS).include?(format)
+        return if options.quiet || (VECTOR_FORMATS + SEMANTIC_FORMATS).include?(format)
+
+        warn_unknown_font(config)
+        warn_missing_characters
+      end
+
+      def warn_unknown_font(config)
+        family = config.font[:family]
+        renderer = Renderer.new(config)
+        return unless renderer.font_resolver.unknown?(family)
+
+        warn "Warning: font not found: #{family}; used #{renderer.font_details[:regular][:name] || 'the default font'} instead"
       end
 
       def warn_missing_characters

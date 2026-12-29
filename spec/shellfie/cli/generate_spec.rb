@@ -308,17 +308,22 @@ RSpec.describe Shellfie::CLI do
       expect(File).not_to exist('other.svg')
     end
 
-    it 'warns once about characters that no font can draw' do
+    it 'warns about unknown fonts, and once about characters that no font can draw' do
       allow(Shellfie::DependencyChecker).to receive(:ensure_imagemagick)
       missing = ["\u{10ffff}", 'é', *%w[1 2 3 4]]
+      unknown = false
       allow(Shellfie::Renderer).to receive(:new) do
-        double(render: 'new.png').tap { missing.each { |character| Shellfie::Rendering::FontResolver.report_missing("#{character}\u{f8ff}") } }
+        double(render: 'new.png', font_resolver: double(unknown?: unknown), font_details: { regular: { name: 'Menlo' } }).tap { missing.each { |character| Shellfie::Rendering::FontResolver.report_missing("#{character}\u{f8ff}") } }
       end
       expect(shellfie('generate', 'ok.yml', '-o', 'new.png')).to eq(
         [0, '', "Generated: new.png\nWarning: no installed font can draw U+10FFFF U+F8FF, U+00E9 U+F8FF, U+0031 U+F8FF, " \
                 "U+0032 U+F8FF, U+0033 U+F8FF, 1 more; icons need a Nerd Font\n"]
       )
       expect(shellfie('generate', 'ok.yml', '-o', 'new.png')).to eq([0, '', "Generated: new.png\n"])
+      unknown = true
+      File.write('font.yml', "font: { family: Hack }\nlines:\n  - output: a\n")
+      expect(shellfie('generate', 'font.yml', '-o', 'new.png'))
+        .to eq([0, '', "Generated: new.png\nWarning: font not found: Hack; used Menlo instead\n"])
     end
 
     it 'checks outputs without replacing them' do

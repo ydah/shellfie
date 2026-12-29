@@ -11,6 +11,7 @@
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title` and `--font-size` to `generate`, `run`, `record`, and `replay`.
 - Add `--margin` and `--background` to the same commands to put a color or gradient behind the window.
+- Find installed fonts by names such as `JetBrains Mono` in `font.family`, also on macOS, and warn when a font is not found instead of silently using another one.
 - Draw icons and other rare characters with fonts from the font folders of macOS, such as a Nerd Font, and warn about characters that no font has.
 - Accept `-o` several times to save one result in several formats; only the last one was written before.
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.

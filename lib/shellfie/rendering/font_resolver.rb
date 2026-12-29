@@ -17,6 +17,7 @@ module Shellfie
         'Courier New' => '/System/Library/Fonts/Supplemental/Courier New.ttf',
         'DejaVu-Sans-Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
         'DejaVu Sans Mono' => '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+        'Ubuntu Mono' => '/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf',
         'Cascadia Mono' => 'C:/Windows/Fonts/CascadiaMono.ttf',
         'Consolas' => 'C:/Windows/Fonts/consola.ttf'
       }.freeze
@@ -43,6 +44,7 @@ module Shellfie
 
       @available_fonts = {}
       @font_files = {}
+      @font_names = {}
       @missing = {}
       @mutex = Mutex.new
 
@@ -62,10 +64,28 @@ module Shellfie
 
       # ImageMagick from Homebrew does not list the fonts that people install on macOS.
       def self.installed_files
-        @installed_files ||= ["#{ENV.fetch('HOME', nil)}/Library/Fonts", '/Library/Fonts'].uniq.flat_map do |directory|
-          Dir.glob('**/*.{ttf,otf,ttc}', base: directory).map { |name| File.join(directory, name) }
-        end.sort_by { |path| [ICON_FONT, /regular/i].map { |name| File.basename(path).match?(name) ? 0 : 1 } << path }.freeze
+        @installed_files ||= ["#{ENV.fetch('HOME', nil)}/Library/Fonts", '/Library/Fonts'].uniq.flat_map { |directory| font_files_in(directory) }.sort_by { |path| [ICON_FONT, /regular/i].map { |name| File.basename(path).match?(name) ? 0 : 1 } << path }.freeze
       end
+
+      def self.font_files_in(directory)
+        Dir.glob('**/*.{ttf,otf,ttc}', base: directory).map { |name| File.join(directory, name) }
+      end
+
+      # Finds "JetBrains Mono" as JetBrains-Mono-Regular in the list of ImageMagick, or as JetBrainsMono-Regular.ttf.
+      def self.font_named(name, command)
+        @font_names[command] ||= begin
+          files = installed_files + font_files_in('/System/Library/Fonts')
+          (available_fonts(command).keys.map { |font| [font, font] } + files.map { |path| [File.basename(path, '.*'), path] })
+            .each_with_object({}) { |(label, font), names| names[plain_name(label)] ||= font }
+        end
+        plain = plain_name(name)
+        @font_names[command][plain] || @font_names[command]["#{plain}regular"]
+      end
+
+      def self.plain_name(name)
+        name.sub(/\[.*\]/, '').downcase.gsub(/[^\p{Alnum}]/, '')
+      end
+      private_class_method :font_files_in, :plain_name
 
       def self.report_missing(grapheme)
         @mutex.synchronize { @missing[grapheme] ||= :new }
@@ -108,8 +128,12 @@ module Shellfie
         candidates << 'Consolas'
         candidates << 'Courier'
 
-        candidates.compact.flat_map { |candidate| font_candidates(candidate.to_s) }
-                  .find { |candidate| font_available?(candidate) }
+        candidates.compact.lazy.flat_map { |candidate| font_candidates(candidate.to_s) }.first
+      end
+
+      # Themes name fonts of one operating system, so only other families are worth a warning.
+      def unknown?(family)
+        !FONT_FILES.key?(family) && font_candidates(family.to_s).empty?
       end
 
       def details(font_config)
@@ -160,7 +184,8 @@ module Shellfie
       end
 
       def font_candidates(font)
-        [font, FONT_FILES[font]].compact
+        known = [font, FONT_FILES[font]].compact.select { |candidate| font_available?(candidate) }
+        known.empty? ? [self.class.font_named(font, @command_provider.call)].compact : known
       end
     end
   end

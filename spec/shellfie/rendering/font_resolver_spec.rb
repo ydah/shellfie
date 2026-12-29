@@ -7,7 +7,15 @@ require 'shellfie/rendering/font_resolver'
 RSpec.describe Shellfie::Rendering::FontResolver do
   subject(:resolver) { described_class.new(-> { 'magick' }) }
 
-  around { |example| Dir.mktmpdir { |dir| (@dir = dir) && example.run } }
+  around do |example|
+    Dir.mktmpdir do |dir|
+      @dir = dir
+      described_class.instance_variable_get(:@font_names).clear
+      example.run
+    ensure
+      described_class.instance_variable_get(:@font_names).clear
+    end
+  end
 
   before do
     @installed = {}
@@ -15,6 +23,7 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     allow(described_class).to receive(:available_fonts).with('magick') { @installed }
     allow(described_class).to receive(:font_file) { |path| @fonts[path] }
     allow(described_class).to receive(:installed_files).and_return([])
+    allow(described_class).to receive(:font_files_in).and_return([])
     stub_const("#{described_class}::FONT_FILES", {})
     stub_const("#{described_class}::GLYPH_FALLBACK_FILES", [])
     stub_const("#{described_class}::EMOJI_FILES", [])
@@ -34,6 +43,7 @@ RSpec.describe Shellfie::Rendering::FontResolver do
 
     order.each_index do |index|
       @installed = order.drop(index).to_h { |name| [name, nil] }
+      described_class.instance_variable_get(:@font_names).clear
       expect(resolver.resolve(config, italic: false)).to eq(order[index])
       expect(resolver.resolve(config, italic: true)).to eq(order[index])
     end
@@ -43,7 +53,22 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     expect(resolver.resolve(config, italic: true)).to eq('Mine Slanted')
     expect(resolver.resolve(config, italic: false)).to eq('Mine')
     @installed = {}
+    described_class.instance_variable_get(:@font_names).clear
     expect(resolver.resolve(config, italic: false)).to be_nil
+  end
+
+  it 'finds families whose fonts have other names in the list of ImageMagick or as files' do
+    @installed = { 'Listed-Mono-Regular' => nil, 'Listed-Mono-Bold' => nil }
+    files = ['/f/FileMono-Bold.ttf', '/f/FileMono-Regular.ttf', '/f/FileMono-Italic.ttf', '/f/Wide[wght].ttf']
+    allow(described_class).to receive(:installed_files).and_return(files)
+
+    { 'Listed Mono' => 'Listed-Mono-Regular', 'File Mono' => files[1], 'FileMono-Bold' => files[0], 'wide' => files[3] }.each do |family, font|
+      expect(resolver.resolve({ family: family }, italic: false)).to eq(font)
+      expect(resolver).not_to be_unknown(family)
+    end
+    expect(resolver.resolve({ family: 'File Mono' }, italic: true)).to eq(files[2])
+    expect(resolver.resolve({ family: 'Absent', fallback_family: 'Wide' }, italic: false)).to eq(files[3])
+    expect(resolver).to be_unknown('Absent')
   end
 
   it 'reports the fonts in use with a digest of their files' do
@@ -88,6 +113,7 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     bold, regular = %w[IconsMono-Bold.ttf nested/IconsMono-Regular.otf].map { |name| font("Library/Fonts/#{name}", covers: "☃\ue0a0") }
     described_class.instance_variable_set(:@installed_files, nil)
     allow(described_class).to receive(:installed_files).and_call_original
+    allow(described_class).to receive(:font_files_in).and_call_original
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with('HOME', nil).and_return(@dir)
     described_class.take_missing
