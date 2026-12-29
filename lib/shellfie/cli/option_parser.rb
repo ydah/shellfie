@@ -244,6 +244,9 @@ module Shellfie
           opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
             options.color_scheme = value
           end
+          opts.on('--font-size PIXELS', Integer, 'Override the font size') do |value|
+            options.font_size = parse_size(value, 'font size', 200)
+          end
           opts.on('-s', '--scale FACTOR', 'Output scale (1, 2, 3)') { |value| options.scale = parse_scale(value) }
           opts.on('-w', '--width PIXELS', Integer, 'Override width') { |value| options.width = value }
           opts.on('--playback-speed FACTOR', Float, 'Playback speed multiplier') do |value|

@@ -198,6 +198,11 @@ module Shellfie
           config.headless ? HeadlessRegistry.apply(theme) : theme
         end
 
+        # A configuration with only a size would replace the font of the theme with the default font.
+        def font_with_size(size, **values)
+          resolve(Config.new(values)).font.merge(size: size)
+        end
+
         def valid_theme?(name)
           name == 'custom' || WINDOW_THEMES.key?(name)
         end

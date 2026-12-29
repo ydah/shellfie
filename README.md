@@ -350,6 +350,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |
+| `--font-size PIXELS` | Override the font size and keep the font of the theme |
 | `-a, --animate` | Render animation |
 | `-s, --scale FACTOR` | Output scale: `1`, `2`, or `3` |
 | `-w, --width PIXELS` | Override width |
@@ -366,7 +367,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--no-header` | Hide window chrome |
 | `--force` | Replace an existing output |
 
-`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
+`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--font-size`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
 
 ### Advanced Controls
 

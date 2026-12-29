@@ -69,6 +69,7 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --text --highlight 0] => [2, 'highlight must be line numbers, such as 3,5-7'],
       %w[ok.yml -o new.svg --text --highlight 1-999999] => [1, 'Line 999999 cannot be highlighted'],
       %w[ok.yml -o new.gif --text --animate --highlight 1] => [1, '--highlight requires a still image'],
+      %w[ok.yml -o new.svg --font-size 0] => [2, 'font size must be between 1 and 200'],
       %w[ok.yml -o new.svg --text --head 0] => [2, 'the number of lines must be positive'],
       %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
@@ -155,6 +156,30 @@ RSpec.describe Shellfie::CLI do
         File.write('out.log', "\e[A#{"\n" * 50_000}")
         expect(shellfie('generate', 'out.log', '--text', '-o', 'x.svg'))
           .to eq([1, '', "Error: Text that moves the cursor is too long (max 50000 lines)\n"])
+      end
+
+      it 'changes the font size, keeps the font of the theme, and fits the window' do
+        shape = lambda do |svg|
+          [svg[/<text [^>]*xml:space[^>]*font-family="([^"]*)"/, 1], svg[/<text [^>]*xml:space[^>]*font-size="(\d+)"/, 1].to_i, svg[/<svg [^>]*width="(\d+)"/, 1].to_i]
+        end
+        line = 'x' * 60
+        %w[macos ubuntu windows].each do |theme|
+          family, size, width = shape.call(text(line, '--theme', theme, format: 'svg'))
+          expect(size).to eq(14)
+          expect(shape.call(text(line, '--theme', theme, '--font-size', '24', format: 'svg')))
+            .to match([family, 24, be_within(2).of(width + (60 * 10 * 0.6))])
+        end
+
+        cast = [{ version: 2, width: 60, height: 4 }, [0.1, 'o', line]].map { |entry| JSON.generate(entry) }.join("\n")
+        File.write('demo.cast', cast)
+        small, large = [[], %w[--font-size 24]].map do |options|
+          expect(shellfie('replay', 'demo.cast', '-o', 'demo.svg', '--force', '--quiet', *options).first).to eq(0)
+          shape.call(File.read('demo.svg'))
+        end
+        expect(large).to match([small[0], 24, be_within(2).of((60 * 24 * 0.6) + 160)])
+
+        expect(shellfie('generate', 'ok.yml', '-o', 'big.svg', '--font-size', '30', '--quiet').first).to eq(0)
+        expect(shape.call(File.read('big.svg'))[1]).to eq(30)
       end
 
       it 'highlights lines by their number in the whole output and keeps colors' do

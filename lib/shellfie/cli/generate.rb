@@ -83,7 +83,8 @@ module Shellfie
         return Parser.parse(input_file) unless options.text
 
         TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate,
-                                    head: options.head, tail: options.tail, highlight: options.highlight)
+                                    head: options.head, tail: options.tail, highlight: options.highlight,
+                                    font_size: options.font_size)
       end
 
       def render_format_for(options, animate, default_output:)
@@ -248,7 +249,7 @@ module Shellfie
       def apply_overrides(config, options)
         window_overrides = build_window_overrides(options)
         animation_overrides = build_animation_overrides(options)
-        return config if [options.title, options.theme, options.color_scheme, options.headless].all?(&:nil?) &&
+        return config if [options.title, options.theme, options.color_scheme, options.font_size, options.headless].all?(&:nil?) &&
                          window_overrides.empty? &&
                          animation_overrides.empty?
 
@@ -263,6 +264,7 @@ module Shellfie
           headless: options.headless || config.headless,
           source_paths: config.source_paths
         )
+        values[:font] = Themes::Registry.font_with_size(options.font_size, **values) if options.font_size
         Config.new(values)
       end
 
