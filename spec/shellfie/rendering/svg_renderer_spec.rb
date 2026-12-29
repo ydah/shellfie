@@ -21,6 +21,26 @@ RSpec.describe 'SVG output' do
     expect(backdrop(svg, 'default')).to include('fill' => '#000002')
   end
 
+  it 'draws box and block characters as shapes that meet and keeps their text for selection' do
+    shapes = lambda do |svg|
+      svg.scan(/<path d="(M[^"]*z)"[^>]*crispEdges"\/>/).map do |(path)|
+        path.scan(/M(\d+) (\d+)h(\d+)v(\d+)h-(\d+)z/).map { |match| match.map(&:to_i).first(4) }
+      end
+    end
+
+    svg = render(output: "a██\e[31m█\n███b")
+    first, red, below = shapes.call(svg)
+    expect([first, red].flatten(1).each_cons(2).map { |left, right| left[0] + left[2] - right[0] }).to eq([0, 0])
+    expect(below.map { |rectangle| rectangle[1] }.uniq).to eq([first[0][1] + first[0][3]])
+    expect(svg[/<path[^>]*fill="#000003"[^>]*>/]).to include('fill-opacity="1"')
+    expect(svg).to match(/<tspan x="[\d.]+">a<\/tspan><tspan x="[^>]* fill-opacity="0">██<\/tspan>/)
+
+    svg = render(output: "\e[2;5m─░╭")
+    expect(svg.scan(/<path [^>]*class="blink"[^>]*>/).map { |path| path[/(?:fill|stroke)-opacity="([^"]*)"/, 1] }).to eq(%w[0.6 0.15 0.6])
+    expect(render(output: "\e[8m─")).not_to include('crispEdges')
+    expect(render(output: '╱plain')).not_to include('crispEdges')
+  end
+
   it 'applies each text style only to the text that has it' do
     styles = {
       "\e[1m" => { 'font-weight' => 700 }, "\e[3m" => { 'font-style' => 'italic' },

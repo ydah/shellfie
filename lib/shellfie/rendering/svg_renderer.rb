@@ -2,6 +2,7 @@
 
 require 'cgi/escape'
 require_relative '../terminal/text_metrics'
+require_relative 'box_drawing'
 require_relative 'title_layout'
 
 module Shellfie
@@ -200,9 +201,11 @@ module Shellfie
                    end
         cells = 0
         segments = line[:segments].map do |segment|
+          start = cells
           x = cell_x(cells, geometry)
           cells += Terminal::TextMetrics.cell_width(segment.text, ambiguous_width: geometry[:ambiguous_width])
-          segment_svg(segment, x, top, (cell_x(cells, geometry) - x).round(2), geometry)
+          [segment_svg(segment, x, top, (cell_x(cells, geometry) - x).round(2), geometry),
+           *segment_shapes(segment, start, top, geometry)].join("\n")
         end
         [selected, *segments].compact.join("\n")
       end
@@ -238,7 +241,7 @@ module Shellfie
         attributes.concat(segment_text_attributes(segment))
         attributes << %(text-decoration="#{decorations.join(' ')}") if decorations.any?
         runs = text_runs(segment.text, x, geometry)
-        position, body = if runs.size == 1
+        position, body = if runs.size == 1 && !BoxDrawing.shape?(segment.text[0].to_s)
                            ["#{runs.first.first} ", runs.first.last]
                          else
                            ['', runs.map { |placement, run| "<tspan #{placement}>#{run}</tspan>" }.join]
@@ -248,15 +251,45 @@ module Shellfie
         segment.link ? %(<a href="#{escape(segment.link)}">#{text}</a>) : text
       end
 
+      # Fonts leave gaps between lines, so box and block characters are shapes; their text only stays for selection.
+      def segment_shapes(segment, start, top, geometry)
+        return [] if segment.conceal || segment.text.ascii_only?
+
+        left = ->(cells) { content_x(geometry) + (cells * geometry[:scaled_font_size] * 0.6).round }
+        light = BoxDrawing.light_width(geometry[:scaled_font_size])
+        cells = Terminal::TextMetrics.graphemes(segment.text).filter_map do |grapheme|
+          from = start
+          start += Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width])
+          next unless BoxDrawing.shape?(grapheme)
+
+          { text: grapheme, x: left.call(from), y: top, width: left.call(start) - left.call(from), height: geometry[:scaled_line_height] }
+        end
+        color = escape(segment_colors(segment).first)
+        dim = segment.dim ? 0.6 : 1
+        blink = ' class="blink"' if segment.blink
+        fills = BoxDrawing.fills(cells, light).map do |opacity, rectangles|
+          path = rectangles.map { |x, y, width, height| "M#{x} #{y}h#{width}v#{height}h#{-width}z" }.join
+          %(<path d="#{path}" fill="#{color}" fill-opacity="#{((opacity || 1) * dim).round(2)}"#{blink} shape-rendering="crispEdges"/>)
+        end
+        # Paths run through the middle of pixels, which is half a pixel further in SVG.
+        arcs = BoxDrawing.arcs(cells, light).map do |arc|
+          %(<path d="#{arc}" transform="translate(0.5 0.5)" fill="none" stroke="#{color}" stroke-width="#{light}" stroke-opacity="#{dim}"#{blink}/>)
+        end
+        fills + arcs
+      end
+
       # Pins runs to the cell grid so columns stay aligned whichever monospace font the viewer has.
       def text_runs(text, x, geometry)
         cells = 0
-        Terminal::TextMetrics.graphemes(text).chunk_while { |left, right| narrow?(left, geometry) && narrow?(right, geometry) }.map do |run|
+        Terminal::TextMetrics.graphemes(text).chunk_while do |left, right|
+          narrow?(left, geometry) && narrow?(right, geometry) && BoxDrawing.shape?(left) == BoxDrawing.shape?(right)
+        end.map do |run|
           left = (x + (cells * geometry[:scaled_font_size] * 0.6)).round(2)
           width = run.sum { |grapheme| Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width]) }
           cells += width
           fit = %( textLength="#{(width * geometry[:scaled_font_size] * 0.6).round(2)}" lengthAdjust="spacingAndGlyphs") if run.size > 1
-          [%(x="#{left}"#{fit}), escape(run.join)]
+          hidden = ' fill-opacity="0"' if BoxDrawing.shape?(run.first)
+          [%(x="#{left}"#{fit}#{hidden}), escape(run.join)]
         end
       end
 

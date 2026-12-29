@@ -29,7 +29,7 @@
 
 ### Fixed
 
-- Draw box and block characters to the edges of their cells in raster output, so that tables and progress bars have no gaps.
+- Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
 - Fix charset, keypad, and private control sequences leaking into output as text.

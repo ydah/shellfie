@@ -160,20 +160,16 @@ module Shellfie
       # Cells are placed from the start of the line, so that shapes meet across segments and lines.
       def draw_shapes(convert, shapes, x, y, color, font_size, cell)
         left = ->(cells) { x + ((cell[:start] + cells) * font_size * 0.6).round - (cell[:start] * font_size * 0.6).round }
-        light = [(font_size / 14.0).round, 1].max
+        light = BoxDrawing.light_width(font_size)
         cells = shapes.map do |run|
           from = left.call(run[:cells])
           { text: run[:text], x: from, y: y, width: left.call(run[:cells] + run[:width]) - from, height: cell[:height] }
         end
         convert.fill color
-        cells.group_by { |item| BoxDrawing::SHADES[item[:text]] }.each do |opacity, items|
-          rectangles = items.flat_map do |item|
-            BoxDrawing.rectangles(item[:text], item[:width], item[:height], light)
-                      .map { |rect_x, rect_y, width, height| [item[:x] + rect_x, item[:y] + rect_y, width, height] }
-          end
-          ImageMagickCommandBuilder.pixel_rectangles(convert, rectangles, opacity: opacity) if rectangles.any?
+        BoxDrawing.fills(cells, light).each do |opacity, rectangles|
+          ImageMagickCommandBuilder.pixel_rectangles(convert, rectangles, opacity: opacity)
         end
-        draw_arcs(convert, cells.select { |item| BoxDrawing::ARCS.key?(item[:text]) }, color, light)
+        draw_arcs(convert, BoxDrawing.arcs(cells, light), color, light)
       end
 
       def draw_arcs(convert, arcs, color, light)
@@ -182,9 +178,7 @@ module Shellfie
         convert.fill 'none'
         convert.stroke color
         convert.strokewidth light
-        arcs.each do |arc|
-          ImageMagickCommandBuilder.path(convert, BoxDrawing.arc(arc[:text], arc[:x], arc[:y], arc[:width], arc[:height], light))
-        end
+        arcs.each { |arc| ImageMagickCommandBuilder.path(convert, arc) }
         convert.stroke 'none'
       end
 

@@ -38,6 +38,26 @@ module Shellfie
         ARMS.key?(character) || BLOCKS.key?(character) || SHADES.key?(character) || ARCS.key?(character)
       end
 
+      def light_width(font_size)
+        [(font_size / 14.0).round, 1].max
+      end
+
+      # Returns the rectangles of { text:, x:, y:, width:, height: } cells by opacity, which is nil for solid shapes.
+      def fills(cells, light)
+        cells.group_by { |cell| SHADES[cell[:text]] }.transform_values do |items|
+          items.flat_map do |cell|
+            rectangles(cell[:text], cell[:width], cell[:height], light)
+              .map { |x, y, width, height| [cell[:x] + x, cell[:y] + y, width, height] }
+          end
+        end.reject { |_opacity, rectangles| rectangles.empty? }
+      end
+
+      # Returns the paths of rounded corners, for strokes as wide as a light line around whole pixels.
+      def arcs(cells, light)
+        cells.select { |cell| ARCS.key?(cell[:text]) }
+             .map { |cell| arc(cell[:text], cell[:x], cell[:y], cell[:width], cell[:height], light) }
+      end
+
       # Returns [x, y, width, height] in whole pixels from the top left corner of the cell.
       def rectangles(character, width, height, light)
         return [[0, 0, width, height]] if SHADES.key?(character)
@@ -50,7 +70,6 @@ module Shellfie
         end
       end
 
-      # Returns the path of a rounded corner, for a stroke as wide as a light line around whole pixels.
       def arc(character, x, y, width, height, light)
         horizontal, vertical = ARCS.fetch(character)
         center_x = x + middle(width, light) + ((light - 1) / 2.0)
@@ -115,7 +134,7 @@ module Shellfie
         first, last = forward ? [origin + start, along] : [0, origin + light - start]
         vertical ? [from, first, thickness, last - first] : [first, from, last - first, thickness]
       end
-      private_class_method :line_rectangles, :strokes, :arm_rectangle
+      private_class_method :arc, :line_rectangles, :strokes, :arm_rectangle
     end
   end
 end
