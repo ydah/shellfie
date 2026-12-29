@@ -190,11 +190,12 @@ RSpec.describe Shellfie::Animation::Generator do
         expected = Dir['seq/*.png'].sort
         expect(Dir['shown/*.png'].size).to eq(expected.size)
         expected.zip(Dir['shown/*.png'].sort) do |source, shown|
-          # GIF pixels are either opaque or clear.
-          pixels = [source, shown].map do |path|
-            MiniMagick::Image.open(path).get_pixels('RGBA').flatten(1).map { |*rgb, alpha| alpha > 127 ? rgb : nil }
+          # GIF pixels are either opaque or clear, and ImageMagick 6 rounds plain pixels down, so those in the middle can be both.
+          different = [source, shown].map { |path| MiniMagick::Image.open(path).get_pixels('RGBA').flatten(1) }.transpose.count do |left, right|
+            next false if left.last.between?(127, 128)
+
+            left.last > 127 ? right.last < 128 || left.zip(right).first(3).any? { |a, b| (a - b).abs > 64 } : right.last > 127
           end
-          different = pixels.transpose.count { |left, right| left.nil? != right.nil? || (left && left.zip(right).any? { |a, b| (a - b).abs > 64 }) }
           expect(different).to eq(0), "#{shown} #{window} optimize: #{optimize}: #{different} pixels"
         end
         FileUtils.rm_rf(%w[seq shown])
@@ -202,6 +203,18 @@ RSpec.describe Shellfie::Animation::Generator do
       end
       expect(sizes.first).to be < sizes.last
     end
+  end
+
+  it 'stays interrupted when the threads that it stops fail' do
+    main = Thread.current
+    expect do
+      described_class.new(config([50])).send(:map_in_threads, [[1]]) do
+        main.raise(Interrupt)
+        sleep
+      ensure
+        raise Shellfie::RenderError, 'ImageMagick stopped'
+      end
+    end.to raise_error(Interrupt)
   end
 
   it 'makes the same GIF when plain pixels would fill the disk' do
@@ -215,10 +228,15 @@ RSpec.describe Shellfie::Animation::Generator do
     files = [512 * 1024 * 1024, 0].map do |limit|
       stub_const('Shellfie::Animation::Generator::MAX_RAW_BYTES', limit)
       described_class.new(config([50, 50, 50])).generate('out.gif', shadow: false)
-      File.binread('out.gif')
+      Dir.mktmpdir('shown', '.') do |dir|
+        MiniMagick.convert { |convert| convert.merge!(['out.gif', '-coalesce', "#{dir}/%d.png"]) }
+        Dir["#{dir}/*.png"].sort.map { |path| MiniMagick::Image.open(path).get_pixels('RGB').flatten }
+      end
     end
     expect(kinds.uniq).to eq([['.pam'], ['.png']])
-    expect(files.uniq.size).to eq(1)
+    expect(files.map(&:size)).to eq([3, 3])
+    # ImageMagick 6 rounds plain pixels down.
+    expect(files.map(&:flatten).transpose.map { |left, right| (left - right).abs }.max).to be <= 3
   end
 
   it 'encodes GIF timing and loops and keeps every frame of slow animations' do

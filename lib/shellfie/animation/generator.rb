@@ -150,7 +150,11 @@ module Shellfie
         threads.each(&:value)
         results
       ensure
-        threads&.each(&:kill)&.each(&:join)
+        threads&.each(&:kill)&.each do |thread|
+          thread.join
+        rescue StandardError
+          nil # The error of a stopped thread must not replace the one that ends the command, such as an interrupt.
+        end
       end
 
       def in_frame_slot

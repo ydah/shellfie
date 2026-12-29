@@ -3,4 +3,6 @@
 
 require_relative '../lib/shellfie'
 
+# Commands report errors themselves; threads that Ctrl-C stops would print theirs as well.
+Thread.report_on_exception = false
 Shellfie::CLI.new(ARGV).run
