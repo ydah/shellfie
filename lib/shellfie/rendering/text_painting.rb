@@ -119,7 +119,7 @@ module Shellfie
         runs = glyph_runs(escape_text(text), font, font_config, shapes: !cell.nil?)
         shapes, runs = runs.partition { |run| run[:shape] }
         current = nil
-        runs.each do |run|
+        join_glyphs(runs, font_size).each do |run|
           left = x + (run[:cells] * font_size * 0.6).round
           if run[:font].nil?
             current = nil
@@ -130,7 +130,10 @@ module Shellfie
             inset = run[:width] == 2 ? (font_size * 0.1).round : 0
             convert.font run[:font].path unless current == run[:font].path
             current = run[:font].path
+            kerning = ((run[:width] * font_size * 0.6) - drawn_advance(run[:font], font_size, run[:text][0])).round(3) if run[:text].length > 1
+            convert.kerning kerning if kerning
             annotate(convert, run[:text], left + inset, y + font_size, font_size, slant)
+            convert.kerning 0 if kerning
           end
         end
         convert.stroke 'none'
@@ -157,6 +160,20 @@ module Shellfie
           end
           cells += width
         end
+      end
+
+      # Joins neighbouring fallback glyphs that advance alike, because ImageMagick loads the font for every text it draws.
+      def join_glyphs(runs, font_size)
+        runs.chunk_while { |left, right| joins?(left, right, font_size) }.map do |glyphs|
+          glyphs.one? ? glyphs.first : glyphs.first.merge(text: glyphs.map { |glyph| glyph[:text] }.join)
+        end
+      end
+
+      def joins?(left, right, font_size)
+        font = left[:font]
+        font && font == right[:font] && !font.color? && left[:width] == right[:width] &&
+          left[:cells] + left[:width] == right[:cells] && left[:text].length == 1 && right[:text].length == 1 &&
+          drawn_advance(font, font_size, left[:text]) == drawn_advance(font, font_size, right[:text])
       end
 
       # Cells are placed from the start of the line, so that shapes meet across segments and lines.
@@ -193,8 +210,8 @@ module Shellfie
 
       # ImageMagick rounds advances to whole pixels, except in its Windows builds.
       # ponytail: assumes the official builds; measure a rendered label if others differ.
-      def drawn_advance(font, font_size)
-        advance = font.advance('M') * font_size
+      def drawn_advance(font, font_size, character = 'M')
+        advance = font.advance(character) * font_size
         Gem.win_platform? ? advance : advance.round
       end
 

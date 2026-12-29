@@ -20,6 +20,7 @@
 ### Changed
 
 - Draw several animation frames in one ImageMagick run, which takes about half the time for long animations.
+- Draw neighbouring Japanese and other fallback characters together, which makes long text in those scripts several times faster to render.
 - Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
 - Store only the changed part of each GIF frame, and read each frame once, which makes long GIFs several times faster to build and smaller.
 - Encode WebM on several cores, which takes less than half the time at the same size and quality.

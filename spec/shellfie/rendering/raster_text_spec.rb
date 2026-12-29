@@ -92,6 +92,16 @@ RSpec.describe 'raster text and layers', :integration do
     expect(lit_columns(pixels(config("  \e[1m  \e[0m    ")))).to eq([])
   end
 
+  it 'keeps long Japanese text on the cell grid' do
+    [13, 14, 17, 20].each do |size|
+      last = lambda do |text|
+        columns = lit_columns(pixels(config(text, window: { width: 760 }, font: { size: size })))
+        columns.select { |column| column >= (58 * size * 0.6) - 1 }.minmax
+      end
+      last.call('漢' * 30).zip(last.call("#{' ' * 58}漢")).each { |joined, alone| expect(joined).to be_within(1).of(alone) }
+    end
+  end
+
   it 'places text after wide and combined characters on its own cell' do
     { '日本' => 4, 'éé' => 2, "e\u0301" => 1, "\u{1f600}" => 2, "\u{1f1ef}\u{1f1f5}a" => 3 }.each do |text, cells|
       columns = lit_columns(pixels(config("#{text}\e[8m \e[0mM")).map { |row| row[((cells + 1) * 12)..] })
