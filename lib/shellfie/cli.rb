@@ -86,7 +86,8 @@ module Shellfie
       when 'help', '-h', '--help'
         puts OptionParser.help
       else
-        warn_error "Unknown command: #{command}"
+        match = DidYouMean::SpellChecker.new(dictionary: OptionParser::COMMANDS.keys).correct(command).first
+        warn_error "Unknown command: #{command}#{" (did you mean #{match}?)" if match}"
         warn_error "Run 'shellfie help' for usage information."
         exit 1
       end

@@ -94,13 +94,15 @@ module Shellfie
       def validate_window_theme(theme)
         return if Themes::Registry.valid_window_theme?(theme)
 
-        raise ValidationError, "Invalid window_theme '#{theme}'"
+        raise ValidationError,
+              "Invalid window_theme '#{theme}'\n  → Available window themes: #{Themes::Registry.available_window_themes.join(', ')}"
       end
 
       def validate_color_scheme(scheme)
         return if Themes::Registry.valid_color_scheme?(scheme)
 
-        raise ValidationError, "Invalid color_scheme '#{scheme}'"
+        raise ValidationError,
+              "Invalid color_scheme '#{scheme}'\n  → Available color schemes: #{Themes::Registry.available_color_schemes.join(', ')}"
       end
 
       def validate_nested_mapping(raw, key, allowed_keys, context = key.to_s)

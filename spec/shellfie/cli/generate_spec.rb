@@ -379,6 +379,7 @@ RSpec.describe Shellfie::CLI do
       expect(shellfie('validate')).to eq([1, '', "Error: Input file is required\n"])
       expect(shellfie('inspect')).to eq([1, '', "Error: Input file is required\n"])
       expect(shellfie('nope')).to eq([1, '', "Unknown command: nope\nRun 'shellfie help' for usage information.\n"])
+      expect(shellfie('generat')[2]).to start_with("Unknown command: generat (did you mean generate?)\n")
     end
   end
 

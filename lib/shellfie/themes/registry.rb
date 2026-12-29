@@ -219,6 +219,10 @@ module Shellfie
           (WINDOW_THEMES.keys + ['custom']).sort
         end
 
+        def available_window_themes
+          WINDOW_THEMES.keys.sort
+        end
+
         def available_color_schemes
           COLOR_SCHEMES.keys.sort
         end

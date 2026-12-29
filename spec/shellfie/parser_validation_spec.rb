@@ -48,7 +48,7 @@ RSpec.describe Shellfie::Parser do
         'font: { sise: 1 }' => /Unknown font key.*sise -> size/, 'animation: { sped: 1 }' => /Unknown animation key/,
         'cursor: { stile: x }' => /Unknown cursor key/, 'limits: { max_line: 1 }' => /Unknown limits key/,
         'window_decoration: { shadow: { blurr: 1 } }' => /Unknown window_decoration.shadow key/,
-        'window_theme: x' => /Invalid window_theme 'x'/, 'color_scheme: x' => /Invalid color_scheme 'x'/,
+        'window_theme: x' => /Invalid window_theme 'x'\n.*: .*macos/, 'color_scheme: x' => /Invalid color_scheme 'x'\n.*: .*dracula/,
         'lines: [x]' => /lines\[0\] must be a mapping/, 'lines: [{ prompt_color: red }]' => /at least one of prompt/,
         'lines: [{ output: x, selected: 1 }]' => /lines\[0\].selected must be true or false/,
         'frames: x' => /frames must be an array/, 'frames: [x]' => /frames\[0\] must be a mapping/,

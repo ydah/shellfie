@@ -46,13 +46,15 @@ module Shellfie
       def validate_window_theme
         return if @window_theme.nil? || Themes::Registry.valid_window_theme?(@window_theme)
 
-        raise ValidationError, "Invalid window_theme '#{@window_theme}'"
+        raise ValidationError,
+              "Invalid window_theme '#{@window_theme}'\n  → Available window themes: #{Themes::Registry.available_window_themes.join(', ')}"
       end
 
       def validate_color_scheme
         return if Themes::Registry.valid_color_scheme?(@color_scheme)
 
-        raise ValidationError, "Invalid color_scheme '#{@color_scheme}'"
+        raise ValidationError,
+              "Invalid color_scheme '#{@color_scheme}'\n  → Available color schemes: #{Themes::Registry.available_color_schemes.join(', ')}"
       end
 
       def validate_window
