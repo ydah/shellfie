@@ -13,8 +13,9 @@ module Shellfie
       MAX_ROWS = 50_000
       # Only a few lines of long logs are drawn with --head or --tail, so reading them is the only cost.
       MAX_CROPPED_BYTES = 32 * 1_048_576
-      # Sequences that move the cursor to another line, erase other lines, or switch to line drawing characters.
-      SCREEN_CONTROL = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc]|[()]0)/
+      # Sequences that move the cursor to another line, erase other lines, insert, erase, or repeat characters,
+      # move by tabs, or switch to line drawing characters.
+      SCREEN_CONTROL = /\e(?:\[\??[\d;]*[@ABEFHIJLMSTXZ`bdfhrsu]|[78DEMc]|[()]0)/
       STYLE = /\e\[[\d;:]*m/
       private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :MAX_CROPPED_BYTES, :SCREEN_CONTROL, :STYLE
 
@@ -36,7 +37,7 @@ module Shellfie
                  font_size: nil, animate: false)
         raise ConfigError, '--highlight requires a still image' if highlight && animate
 
-        content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub, columns).sub(/(?:\r?\n)+\z/, '')
+        content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
         total = content.count("\n") + 1
         content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?

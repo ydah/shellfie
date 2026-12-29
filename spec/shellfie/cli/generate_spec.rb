@@ -151,6 +151,9 @@ RSpec.describe Shellfie::CLI do
         expect(text("old\nold\n\e[H\e[2Jnew\n")).to eq("new\n")
         expect(text("#{"line\n" * 300}\e[Alast\n")).to eq("#{"line\n" * 299}last\n")
         expect(text("\e(0lqk\nx\e(B \e(0x\nmqj\e(B q\n")).to eq("┌─┐\n│ │\n└─┘ q\n")
+        expect(text("\uFEFFabc\e[2D\e[@X\n")).to eq("aXbc\n")
+        expect(text("abcd\e[4D\e[2X\n")).to eq("  cd\n")
+        expect(text("-\e[5b\n")).to eq("------\n")
         expect(text("1\n\e[A#{'x' * 200}\n2\n")).to eq("#{'x' * 160}\n#{'x' * 40}\n2\n")
         expect(text("\e[1A\e[31mred\e[0m\n", format: 'svg')).to match(/fill="#[0-9a-f]{6}"[^>]*>red</)
 

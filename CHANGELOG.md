@@ -39,6 +39,7 @@
 - Say how to shorten output that is too long, and that animated formats need `--animate`.
 - List the available names when a color scheme or window theme is unknown, and suggest a command when one is misspelled.
 - Print only `Interrupted` when Ctrl-C stops an animation, instead of errors from the threads that draw it.
+- Apply sequences that insert, erase, or repeat characters in `generate --text` and `run --`, and drop a byte order mark.
 - Fix `Argument list too long` errors for images with a few hundred lines of Japanese or other text outside the primary font.
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Draw the arrows of Powerline prompts without a patched font.
