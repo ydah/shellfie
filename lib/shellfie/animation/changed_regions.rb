@@ -12,15 +12,15 @@ module Shellfie
       private_constant :BATCH_SIZE, :OPAQUE
 
       class << self
-        # Yields batches of frame indexes to run in parallel; returns [width, height, x, y] for every frame,
-        # or nil when frames cannot be drawn over each other.
+        # Yields batches of frame indexes to run in parallel; returns [width, height, x, y, image] for every frame,
+        # or nil when frames cannot be drawn over each other. Images of small regions are files beside the frames.
         def detect(paths, &map)
           width, height = sizes = png_size(paths.first)
           return unless paths.all? { |path| png_size(path) == sizes }
 
           batches = (1...paths.size).each_slice(BATCH_SIZE).to_a
-          regions = map.call(batches) { |*indexes| compare(paths[(indexes.first - 1)..indexes.last], width, height) }
-          regions = [[width, height, 0, 0], *regions.flatten(1)]
+          regions = map.call(batches) { |*indexes| compare(paths, indexes, width, height) }
+          regions = [[width, height, 0, 0, paths.first], *regions.flatten(1)]
           regions unless regions.include?(nil)
         end
 
@@ -30,16 +30,29 @@ module Shellfie
           File.binread(path, 8, 16).unpack('N2')
         end
 
-        def compare(paths, width, height)
-          command = MiniMagick.convert.merge!([*paths, '-depth', '8', 'rgba:-']).command
+        def compare(paths, indexes, width, height)
+          command = MiniMagick.convert.merge!([*paths[(indexes.first - 1)..indexes.last], '-depth', '8', 'rgba:-']).command
           IO.popen(command, 'rb', err: File::NULL) do |io|
             previous = io.read(width * height * 4)
-            paths.drop(1).map do
+            indexes.map do |index|
               current = io.read(width * height * 4)
               raise RenderError.new('ImageMagick could not read animation frames', category: :render) unless current
 
-              region(previous, current, width, height).tap { previous = current }
+              area = region(previous, current, width, height)
+              previous = current
+              area && [*area, image(paths[index], index, current, area, width, height)]
             end
+          end
+        end
+
+        # Reading a small file is much faster than cropping a whole frame; large ones would fill the disk.
+        def image(path, index, pixels, area, frame_width, frame_height)
+          width, height, x, y = area
+          return "#{path}[#{width}x#{height}+#{x}+#{y}]" if width * height * 4 > frame_width * frame_height
+
+          rows = Array.new(height) { |row| pixels.byteslice((((y + row) * frame_width) + x) * 4, width * 4) }
+          File.join(File.dirname(path), format('region_%04d.pam', index)).tap do |file|
+            File.binwrite(file, "P7\nWIDTH #{width}\nHEIGHT #{height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n#{rows.join}")
           end
         end
 

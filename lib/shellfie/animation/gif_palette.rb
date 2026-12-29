@@ -55,7 +55,7 @@ module Shellfie
         path = palette_path
         @command_builder.convert do |convert|
           sampled_images(images, regions).each { |image| convert << image[:path] }
-          regions&.zip(images) { |region, image| @command_builder.cropped_image(convert, image[:path], region, canvas: regions.first) }
+          regions&.each { |region| @command_builder.region_image(convert, region, canvas: regions.first) }
           @command_builder.binary_alpha(convert)
           convert << '+repage'
           convert.append

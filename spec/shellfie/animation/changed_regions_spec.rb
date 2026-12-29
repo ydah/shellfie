@@ -19,8 +19,12 @@ RSpec.describe Shellfie::Animation::ChangedRegions, :integration do
     end
   end
 
-  def detect(*paths)
+  def regions(*paths)
     described_class.detect(paths) { |batches, &compare| batches.map { |batch| compare.call(*batch) } }
+  end
+
+  def detect(*paths)
+    regions(*paths)&.map { |region| region.first(4) }
   end
 
   it 'returns the smallest rectangle that covers every changed pixel' do
@@ -32,6 +36,23 @@ RSpec.describe Shellfie::Animation::ChangedRegions, :integration do
       expect(detect(plain)).to eq([[30, 20, 0, 0]])
       expect(detect(plain, dots, dots, plain, corner))
         .to eq([[30, 20, 0, 0], [18, 6, 3, 4], [1, 1, 0, 0], [18, 6, 3, 4], [30, 20, 0, 0]])
+    end
+  end
+
+  it 'gives the pixels of every region' do
+    Dir.mktmpdir('shellfie-regions') do |dir|
+      small = frame(dir, 'small', '-fill', '#ff8000', '-draw', 'point 3,4 point 5,9')
+      large = frame(dir, 'large', '-fill', '#0080ff', '-draw', 'rectangle 1,1 28,18')
+      result = regions(small, large, small, frame(dir, 'dot', '-fill', '#ff8000', '-draw', 'point 3,4'))
+
+      expect(result.map { |region| File.file?(region.last) }).to eq([true, false, false, true])
+      result.zip([small, large, small, File.join(dir, 'dot.png')]) do |(width, height, x, y, image), path|
+        pixels = [image, "#{path}[#{width}x#{height}+#{x}+#{y}]"].map do |source|
+          IO.popen(MiniMagick.convert.merge!([source, '-depth', '8', 'rgba:-']).command, 'rb', &:read)
+        end
+        expect(pixels.first.bytesize).to eq(width * height * 4)
+        expect(pixels.first).to eq(pixels.last)
+      end
     end
   end
 

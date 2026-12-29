@@ -195,7 +195,7 @@ module Shellfie
           entries.each_with_index do |(delay, img), index|
             convert.delay delay
             if regions && config.animation[:gif_optimize]
-              Rendering::ImageMagickCommandBuilder.cropped_image(convert, img[:path], regions[index], canvas: regions.first)
+              Rendering::ImageMagickCommandBuilder.region_image(convert, regions[index], canvas: regions.first)
             else
               convert << img[:path]
             end

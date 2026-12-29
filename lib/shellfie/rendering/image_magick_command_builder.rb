@@ -73,12 +73,12 @@ module Shellfie
           draw(convert, "image SrcOver #{x},#{y} #{size},#{size} '#{path}'")
         end
 
-        # Adds the [width, height, x, y] region of a file, placed on a canvas of the given size.
-        def cropped_image(convert, path, region, canvas:)
-          width, height, x, y = region
-          convert.stack do |image|
-            image << "#{path}[#{width}x#{height}+#{x}+#{y}]"
-            image.repage "#{canvas[0]}x#{canvas[1]}+#{x}+#{y}"
+        # Adds the image of a [width, height, x, y, image] region, placed on a canvas of the given size.
+        def region_image(convert, region, canvas:)
+          _width, _height, x, y, image = region
+          convert.stack do |stack|
+            stack << image
+            stack.repage "#{canvas[0]}x#{canvas[1]}+#{x}+#{y}"
           end
         end
 
