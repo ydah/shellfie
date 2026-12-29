@@ -47,7 +47,6 @@ module Shellfie
           child.winsize = [rows, columns]
           arguments = program.size == 1 ? program : [[program.first, program.first], *program.drop(1)]
           pid = Process.spawn(ENVIRONMENT, *arguments, in: File::NULL, out: child, err: child, pgroup: true)
-          child.close
           waiter = Process.detach(pid)
           begin
             [read(terminal, waiter), waiter.value]
@@ -59,14 +58,15 @@ module Shellfie
         raise ExecutionError, "Command not found: #{program.first}"
       end
 
-      # Background processes can keep the terminal open, so the end of the program counts once nothing more arrives.
+      # The child side stays open here, because macOS drops unread output soon after the last program closes it.
+      # So the terminal never ends: the program has ended, and nothing more arrives.
       def read(terminal, waiter)
         output = [[now, '']]
         size = 0
         pending = ''.b
         loop do
           finished = !waiter.alive?
-          if terminal.wait_readable(0.1)
+          if terminal.wait_readable(finished ? 0.01 : 0.05)
             chunk = pending + terminal.readpartial(65_536)
             size += chunk.bytesize - pending.bytesize
             raise ExecutionError, "Command printed more than #{Parser::MAX_INCLUDE_BYTES} bytes" if size > Parser::MAX_INCLUDE_BYTES
@@ -77,8 +77,6 @@ module Shellfie
             break
           end
         end
-        events(output << [now, pending])
-      rescue EOFError, Errno::EIO
         events(output << [now, pending])
       end
 

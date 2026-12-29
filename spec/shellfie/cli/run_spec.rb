@@ -223,6 +223,13 @@ RSpec.describe Shellfie::CLI do
       expect(events.last['output']).to eq("... 2 lines omitted ...\n3")
     end
 
+    it 'keeps the output of a program that ended long before it is read' do
+      allow(Process).to receive(:detach).and_wrap_original do |original, pid|
+        original.call(pid).tap { sleep 1.5 }
+      end
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo hi')).to eq([0, "$ echo hi\nhi\n", ''])
+    end
+
     it 'does not wait for background processes' do
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'sleep 20 & echo hi').first).to eq(0)
