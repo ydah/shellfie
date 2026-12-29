@@ -77,7 +77,8 @@ RSpec.describe 'raster text and layers', :integration do
   end
 
   it 'draws hundreds of lines of Japanese text' do
-    expect(lit_rows(pixels(config(['漢字かな' * 16] * 200, window: { height: 8_000 }))).last).to be > 7_900
+    long = config(['漢字かな' * 16] * 200, window: { height: 2_000 }, font: { size: 10, line_height: 1.0 })
+    expect(lit_rows(pixels(long)).last).to be > 1_980
   end
 
   it 'keeps long text and text after spaces on the cell grid' do
