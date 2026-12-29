@@ -59,6 +59,27 @@ RSpec.describe 'raster text and layers', :integration do
     cache&.cleanup
   end
 
+  it 'draws text that is too long for one command in several runs' do
+    text = Array.new(9) { |index| "\e[3#{index % 7}m日本語 #{index}\e[0m \e[44mかな─\e[0m" }
+    base = config(text, window: { width: 400, height: 400 })
+    selected = Shellfie::Config.new(base.to_h.merge(lines: [Shellfie::Line.new(output: text.join("\n"), selected: true)]))
+    [base, selected].each do |subject|
+      whole = pixels(subject)
+      stub_const('Shellfie::Rendering::RasterPainter::MAX_COMMAND_BYTES', 1_000)
+      cache = Shellfie::Rendering::ChromeCache.new
+      [nil, cache].each do |chrome|
+        split = pixels(subject, cache: chrome)
+        expect(split.flatten.zip(whole.flatten).map { |left, right| (left - right).abs }.max).to be <= 1
+      end
+      cache.cleanup
+      stub_const('Shellfie::Rendering::RasterPainter::MAX_COMMAND_BYTES', 262_144)
+    end
+  end
+
+  it 'draws hundreds of lines of Japanese text' do
+    expect(lit_rows(pixels(config(['漢字かな' * 16] * 200, window: { height: 8_000 }))).last).to be > 7_900
+  end
+
   it 'keeps long text and text after spaces on the cell grid' do
     long = lit_columns(pixels(config('M' * 60)))
     expect(long.min).to be_between(0, 3)

@@ -33,7 +33,7 @@ module Shellfie
       # Draws frames in one run, so that ImageMagick starts once and draws the lines they share once.
       def paint_frames(geometries, output_paths, transparent:)
         command = frames_command(geometries, output_paths, transparent: transparent) if geometries.size > 1
-        return command.call if command && command.command.sum { |argument| argument.bytesize + 1 } <= MAX_COMMAND_BYTES
+        return command.call if command && fits?(command)
 
         middle = geometries.size / 2
         return paint(geometries.first, output_paths.first, transparent: transparent) if middle.zero?
@@ -94,17 +94,26 @@ module Shellfie
       end
 
       def write_direct_image(geometry, output_path, transparent:)
-        ImageMagickCommandBuilder.convert do |convert|
-          ImageMagickCommandBuilder.canvas(
-            convert,
-            width: geometry[:canvas_width],
-            height: geometry[:canvas_height],
-            background: canvas_background(transparent)
-          )
-          draw_chrome(convert, geometry, transparent: transparent)
-          draw_content(convert, geometry)
-          finish_image(convert, output_path)
+        command = ImageMagickCommandBuilder.convert
+        ImageMagickCommandBuilder.canvas(
+          command,
+          width: geometry[:canvas_width],
+          height: geometry[:canvas_height],
+          background: canvas_background(transparent)
+        )
+        draw_chrome(command, geometry, transparent: transparent)
+        draw_content(command, geometry)
+        finish_image(command, output_path)
+        return command.call if fits?(command)
+
+        with_temp_png do |base_path|
+          write_chrome_image(geometry, base_path, transparent: transparent)
+          write_cached_direct_image(base_path, geometry, output_path)
         end
+      end
+
+      def fits?(command)
+        command.command.sum { |argument| argument.bytesize + 1 } <= MAX_COMMAND_BYTES
       end
 
       def write_cached_image(geometry, output_path, transparent:)
@@ -118,10 +127,22 @@ module Shellfie
       end
 
       def write_cached_direct_image(base_path, geometry, output_path)
-        ImageMagickCommandBuilder.convert do |convert|
-          convert << base_path
-          draw_content(convert, geometry)
-          finish_image(convert, output_path)
+        write_lines(base_path, geometry, 0...geometry[:lines].size) { |convert| finish_image(convert, output_path) }
+      end
+
+      # Draws the lines in as many runs as their commands need.
+      def write_lines(base_path, geometry, indexes, &finish)
+        command = ImageMagickCommandBuilder.convert
+        command << base_path
+        draw_selected_backgrounds(command, geometry, content_origin_y(geometry)) if indexes.begin.zero?
+        draw_lines(command, geometry, indexes)
+        finish.call(command)
+        return command.call if indexes.size < 2 || fits?(command)
+
+        middle = indexes.begin + (indexes.size / 2)
+        with_temp_png do |path|
+          write_lines(base_path, geometry, indexes.begin...middle) { |convert| ImageMagickCommandBuilder.output_layer(convert, path) }
+          write_lines(path, geometry, middle...indexes.end, &finish)
         end
       end
 

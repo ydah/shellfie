@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- Fix `Argument list too long` errors for images with a few hundred lines of Japanese or other text outside the primary font.
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.

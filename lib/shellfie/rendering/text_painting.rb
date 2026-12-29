@@ -8,8 +8,7 @@ module Shellfie
   module Rendering
     module TextPainting
       def draw_content(convert, geometry)
-        content_y = content_origin_y(geometry)
-        draw_selected_backgrounds(convert, geometry, content_y)
+        draw_selected_backgrounds(convert, geometry, content_origin_y(geometry))
         draw_lines(convert, geometry, 0...geometry[:lines].size)
       end
 
@@ -119,15 +118,18 @@ module Shellfie
         primary = font_resolver.file_for(font)
         runs = glyph_runs(escape_text(text), font, font_config, shapes: !cell.nil?)
         shapes, runs = runs.partition { |run| run[:shape] }
+        current = nil
         runs.each do |run|
           left = x + (run[:cells] * font_size * 0.6).round
           if run[:font].nil?
+            current = nil
             draw_primary_run(convert, run[:text], left, y + font_size, font, primary, font_size, slant)
           elsif run[:font].color?
             draw_color_glyph(convert, run, left, y, font_size)
           else
             inset = run[:width] == 2 ? (font_size * 0.1).round : 0
-            convert.font run[:font].path
+            convert.font run[:font].path unless current == run[:font].path
+            current = run[:font].path
             annotate(convert, run[:text], left + inset, y + font_size, font_size, slant)
           end
         end
