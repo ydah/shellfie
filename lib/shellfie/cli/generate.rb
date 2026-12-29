@@ -271,6 +271,8 @@ module Shellfie
       def build_window_overrides(options)
         (options.preset ? ASPECT_PRESETS.fetch(options.preset).merge(exact_size: true) : {}).tap do |overrides|
           overrides[:width] = options.width if options.width
+          overrides[:margin] = options.margin if options.margin
+          overrides[:background_gradient] = options.background if options.background
           overrides[:overflow] = options.overflow if options.overflow
           overrides[:wrap] = options.wrap unless options.wrap.nil?
           overrides[:exact_size] = true if options.exact_size

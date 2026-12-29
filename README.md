@@ -120,6 +120,7 @@ Or skip the configuration and render the output of any command:
 shellfie run -o log.png -- git log --oneline -5
 shellfie run -o files.gif --title files -- 'ls -l | head'
 shellfie generate build.log --text --tail 20 -o build.png
+shellfie run -o card.png --background ff7a18,5b2bd9 -- git status
 ```
 
 The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal, 100 columns wide by default, so that it prints colors, and gives it no input. A single argument runs in a shell. Add `--head N`, `--tail N`, or both to shorten long output; a line shows how much was omitted. `--highlight 3,5-7` marks lines of still images by their number in the whole output. Programs that redraw progress are shown as they finish.
@@ -301,7 +302,7 @@ Use `--manifest manifest.json` during generation to record configuration and out
 | `window_theme` | Window chrome to use with a custom theme |
 | `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, `catppuccin_mocha`, `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, or `github_light` |
 | `colors` | Individual color overrides |
-| `window` | Width, height, padding, wrapping, clipping, scrolling, and terminal policies |
+| `window` | Width, height, padding, margin, `background_gradient`, wrapping, clipping, scrolling, and terminal policies |
 | `font` | Family, fallback families, size, and line height |
 | `animation` | Typing, timing, playback, loop, palette, and encoder controls |
 | `cursor` | Cursor style and color |
@@ -361,6 +362,8 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `-a, --animate` | Render animation |
 | `-s, --scale FACTOR` | Output scale: `1`, `2`, or `3` |
 | `-w, --width PIXELS` | Override width |
+| `--margin PIXELS` | Set the space around the window |
+| `--background COLORS` | Put a color, or a gradient of two such as `ff7a18,5b2bd9`, behind the window |
 | `--format FORMAT` | Select an output format |
 | `--check` | Fail if an existing output is stale without replacing it |
 | `--jobs N` | Render up to 32 inputs in parallel after preflight |
@@ -374,7 +377,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--no-header` | Hide window chrome |
 | `--force` | Replace an existing output |
 
-`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--font-size`, `--scale`, `--width`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
+`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--font-size`, `--scale`, `--width`, `--margin`, `--background`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
 
 ### Advanced Controls
 

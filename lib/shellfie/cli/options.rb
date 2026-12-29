@@ -24,6 +24,8 @@ module Shellfie
       :font_size,
       :scale,
       :width,
+      :margin,
+      :background,
       :preset,
       :typing_rate,
       :framerate,

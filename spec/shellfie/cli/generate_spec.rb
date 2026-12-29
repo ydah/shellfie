@@ -74,7 +74,12 @@ RSpec.describe Shellfie::CLI do
       %w[missing.log -o new.svg --text] => [1, 'Text file not found: missing.log'],
       %w[ok.yml --bogus] => [1, 'invalid option: --bogus'],
       %w[ok.yml --preset nope] => [2, 'preset must be one of: readme'],
-      %w[ok.yml -o new.svg --theme nope] => [2, "Invalid theme 'nope'"]
+      %w[ok.yml -o new.svg --theme nope] => [2, "Invalid theme 'nope'"],
+      %w[ok.yml -o new.svg --margin -1] => [2, 'window.margin must be a non-negative integer'],
+      %w[ok.yml -o new.svg --background red] => [2, 'background must be one or two colors'],
+      %w[ok.yml -o new.svg --background fff,] => [2, 'background must be one or two colors'],
+      %w[ok.yml -o new.svg --background fff,000,fff] => [2, 'background must be one or two colors'],
+      %w[ok.yml -o new.svg --background ffff] => [2, 'background must be one or two colors']
     }.each do |args, (status, message)|
       it "rejects #{args.join(' ')} without writing anything" do
         Dir.mkdir('full')
@@ -285,6 +290,9 @@ RSpec.describe Shellfie::CLI do
       config, = rendered.call(*%w[--preset ogp --overflow scroll --no-wrap --no-header --theme ubuntu --color-scheme nord])
       expect(config.window).to include(width: 1200, height: 630, exact_size: true, overflow: 'scroll', wrap: false)
       expect([config.headless, config.theme, config.color_scheme]).to eq([true, 'ubuntu', 'nord'])
+      config, = rendered.call(*%w[--margin 0 --background FF7a18,#fff])
+      expect(config.window).to include(margin: 0, background_gradient: %w[#FF7a18 #fff])
+      expect(rendered.call(*%w[--background 123456]).first.window).to include(margin: nil, background_gradient: %w[#123456 #123456])
       config, = rendered.call(*%w[--animate --wrap --width 640 --exact-size --typing-rate 40 --framerate 24
                                   --playback-speed 1.5 --seed 7])
       expect(config.window).to include(width: 640, exact_size: true, wrap: true)

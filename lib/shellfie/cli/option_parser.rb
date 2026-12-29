@@ -256,6 +256,10 @@ module Shellfie
           end
           opts.on('-s', '--scale FACTOR', 'Output scale (1, 2, 3)') { |value| options.scale = parse_scale(value) }
           opts.on('-w', '--width PIXELS', Integer, 'Override width') { |value| options.width = value }
+          opts.on('--margin PIXELS', Integer, 'Space around the window') { |value| options.margin = value }
+          opts.on('--background COLORS', 'Color behind the window, or two for a gradient, such as ff7a18,5b2bd9') do |value|
+            options.background = parse_background(value)
+          end
           opts.on('--playback-speed FACTOR', Float, 'Playback speed multiplier') do |value|
             options.playback_speed = parse_playback_speed(value)
           end
@@ -271,6 +275,14 @@ module Shellfie
           parser.on('-a', '--animate', 'Render the captured timeline') { options.animate = true }
           parser.on('--force', 'Overwrite existing outputs') { options.force = true }
           parser.on('--quiet', 'Suppress generated paths') { options.quiet = true }
+        end
+
+        # Shells take an unquoted # for a comment, so colors work without it.
+        def parse_background(value)
+          colors = value.split(',', -1).map { |color| color[/\A#?(\h{6}|\h{3})\z/, 1] }
+          return colors.values_at(0, -1).map { |color| "##{color}" } if colors.size.between?(1, 2) && colors.all?
+
+          raise ValidationError, 'background must be one or two colors such as ff7a18,5b2bd9'
         end
 
         def parse_scale(value)

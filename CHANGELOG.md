@@ -10,6 +10,7 @@
 - Add `--highlight` to `generate --text` and `run --` to mark lines of the output.
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title` and `--font-size` to `generate`, `run`, `record`, and `replay`.
+- Add `--margin` and `--background` to the same commands to put a color or gradient behind the window.
 - Add animated SVG and HTML output that needs neither ImageMagick nor ffmpeg and honors reduced-motion preferences.
 - Add CJK text and color emoji, including flags, keycaps, skin tones, and joined emoji, to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, and `github_light` color schemes and `generate --color-scheme`.

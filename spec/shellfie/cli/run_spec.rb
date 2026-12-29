@@ -152,8 +152,8 @@ RSpec.describe Shellfie::CLI do
     expect(times(cast)).to eq([0.0, 0.5, 1.5])
     expect(shellfie(*%w[replay rec/a.json -o - --format txt --to 0.4])).to eq([0, "first\n", ''])
     expect(shellfie(*%w[replay rec/a.json --quiet])).to match([1, '', include('Output is required')])
-    expect(shellfie(*%w[replay rec/a.json -o a.svg --theme ubuntu --color-scheme nord])).to match([0, '', /\AGenerated: /])
-    expect(File.read('a.svg')).to include('#2e3440')
+    expect(shellfie(*%w[replay rec/a.json -o a.svg --theme ubuntu --color-scheme nord --background fc6,c39])).to match([0, '', /\AGenerated: /])
+    expect(File.read('a.svg')).to include('#2e3440', 'stop-color="#fc6"', 'stop-color="#c39"')
     expect(runs).to eq([])
 
     expect(shellfie(*%w[generate rec/b.yml -o b.txt --quiet]).first).to eq(0)
