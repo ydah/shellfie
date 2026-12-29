@@ -37,6 +37,10 @@ RSpec.describe 'SVG output' do
 
     svg = render(output: "\e[2;5m─░╭")
     expect(svg.scan(/<path [^>]*class="blink"[^>]*>/).map { |path| path[/(?:fill|stroke)-opacity="([^"]*)"/, 1] }).to eq(%w[0.6 0.15 0.6])
+    svg = render(output: "\e[44mab\e[0;34m\ue0b0\ue0b3")
+    left, width = svg.match(/<rect x="(\d+)"[^>]*width="(\d+)"[^>]*fill="#000004"/).captures.map(&:to_i)
+    expect(svg[/<path d="M ([\d.]+),[^"]* Z"[^>]*fill="#000004"/, 1].to_f).to eq(left + width - 0.5)
+    expect(svg.scan(/<path [^>]*fill="none" stroke="#000004"/).size).to eq(1)
     expect(render(output: "\e[8m─")).not_to include('crispEdges')
     expect(render(output: '╱plain')).not_to include('crispEdges')
   end
@@ -161,7 +165,7 @@ RSpec.describe 'SVG output' do
 
     expect(svg).to match(/<text x="30.0" textLength="12.0" lengthAdjust="spacingAndGlyphs" y="68" xml:space="preserve"[^>]*>ab</)
     expect(svg).to include('<tspan x="42.0" textLength="12.0" lengthAdjust="spacingAndGlyphs">cd</tspan><tspan x="54.0">日</tspan><tspan x="66.0">e</tspan>')
-    expect(render(output: "a\e[44m日本", window: { ambiguous_width: 2 })).to match(/<rect x="36.0" y="58" width="24.0" height="20" fill="#000004"/)
+    expect(render(output: "a\e[44m日本", window: { ambiguous_width: 2 })).to match(/<rect x="36" y="58" width="24" height="20" fill="#000004"/)
   end
 
   it 'plays frames by stepping one strip past the content area' do

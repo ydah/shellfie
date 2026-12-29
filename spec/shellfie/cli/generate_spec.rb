@@ -150,12 +150,13 @@ RSpec.describe Shellfie::CLI do
         expect(text("a: 10%\nb: 10%\n\e[2Aa: \e[32mdone\e[0m\e[K\n\e[Kb: done\nend\n\n")).to eq("a: done\nb: done\nend\n")
         expect(text("old\nold\n\e[H\e[2Jnew\n")).to eq("new\n")
         expect(text("#{"line\n" * 300}\e[Alast\n")).to eq("#{"line\n" * 299}last\n")
+        expect(text("\e(0lqk\nx\e(B \e(0x\nmqj\e(B q\n")).to eq("┌─┐\n│ │\n└─┘ q\n")
         expect(text("1\n\e[A#{'x' * 200}\n2\n")).to eq("#{'x' * 160}\n#{'x' * 40}\n2\n")
         expect(text("\e[1A\e[31mred\e[0m\n", format: 'svg')).to match(/fill="#[0-9a-f]{6}"[^>]*>red</)
 
         File.write('out.log', "\e[A#{"\n" * 50_000}")
         expect(shellfie('generate', 'out.log', '--text', '-o', 'x.svg'))
-          .to eq([1, '', "Error: Text that moves the cursor is too long (max 50000 lines)\n"])
+          .to eq([1, '', "Error: Text that controls the screen is too long (max 50000 lines)\n"])
       end
 
       it 'changes the font size, keeps the font of the theme, and fits the window' do

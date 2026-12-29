@@ -59,6 +59,19 @@ RSpec.describe 'raster text and layers', :integration do
     cache&.cleanup
   end
 
+  it 'draws Powerline separators from edge to edge' do
+    rows = pixels(config("\e[42m \e[0;32m\ue0b0\e[31m\ue0b2\e[41m ", window: { width: 120, height: 40 }))
+    colors = { green: rows[20][3], red: rows[20][40], background: rows[1].last }
+    names = lambda do |row|
+      rows[row].first(48).filter_map do |pixel|
+        colors.key(colors.values.find { |color| color.zip(pixel).all? { |left, right| (left - right).abs < 5 } })
+      end
+    end
+    expect(names.call(1).chunk_while { |left, right| left == right }.map(&:first)).to eq(%i[green background red])
+    expect(names.call(20).tally).to match(green: be_between(22, 24), red: be_between(22, 24))
+    expect(names.call(10).tally).to match(green: be_between(16, 19), red: be_between(16, 19), background: be_between(9, 13))
+  end
+
   it 'marks neighbouring selected lines without a seam' do
     base = config('', window: { width: 120, height: 80 })
     lines = [Shellfie::Line.new(output: ' ', selected: true), Shellfie::Line.new(output: ' ', selected: true), Shellfie::Line.new(output: ' ')]

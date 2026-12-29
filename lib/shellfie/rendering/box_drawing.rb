@@ -2,7 +2,8 @@
 
 module Shellfie
   module Rendering
-    # Shapes of box drawing and block characters. Fonts leave gaps between lines, so terminals draw these themselves.
+    # Shapes of box drawing and block characters and Powerline separators. Fonts leave gaps between lines or lack them,
+    # so terminals draw these themselves.
     module BoxDrawing
       # The weight of the arms up, right, down, and left: 0 none, 1 light, 2 heavy, 3 double.
       ARMS = {
@@ -31,11 +32,14 @@ module Shellfie
       SHADES = { '░' => 0.25, '▒' => 0.5, '▓' => 0.75 }.freeze
       # The horizontal and vertical direction of the ends of a rounded corner.
       ARCS = { '╭' => [1, 1], '╮' => [-1, 1], '╯' => [-1, -1], '╰' => [1, -1] }.freeze
+      # The horizontal direction in which separators point.
+      TRIANGLES = { "\ue0b0" => 1, "\ue0b2" => -1 }.freeze
+      CHEVRONS = { "\ue0b1" => 1, "\ue0b3" => -1 }.freeze
 
       module_function
 
       def shape?(character)
-        ARMS.key?(character) || BLOCKS.key?(character) || SHADES.key?(character) || ARCS.key?(character)
+        [ARMS, BLOCKS, SHADES, ARCS, TRIANGLES, CHEVRONS].any? { |shapes| shapes.key?(character) }
       end
 
       def light_width(font_size)
@@ -52,10 +56,25 @@ module Shellfie
         end.reject { |_opacity, rectangles| rectangles.empty? }
       end
 
-      # Returns the paths of rounded corners, for strokes as wide as a light line around whole pixels.
-      def arcs(cells, light)
-        cells.select { |cell| ARCS.key?(cell[:text]) }
-             .map { |cell| arc(cell[:text], cell[:x], cell[:y], cell[:width], cell[:height], light) }
+      # Returns the paths of rounded corners and chevrons, for strokes as wide as a light line around whole pixels.
+      def strokes(cells, light)
+        cells.filter_map do |cell|
+          position = cell.values_at(:x, :y, :width, :height)
+          if ARCS.key?(cell[:text]) then arc(cell[:text], *position, light)
+          elsif CHEVRONS.key?(cell[:text]) then separator(CHEVRONS[cell[:text]], *position)
+          end
+        end
+      end
+
+      # Returns the paths of filled separators around whole pixels.
+      def triangles(cells)
+        cells.select { |cell| TRIANGLES.key?(cell[:text]) }
+             .map { |cell| "#{separator(TRIANGLES[cell[:text]], *cell.values_at(:x, :y, :width, :height))} Z" }
+      end
+
+      def separator(direction, x, y, width, height)
+        base, tip = direction.positive? ? [x, x + width] : [x + width, x]
+        "M #{base - 0.5},#{y - 0.5} L #{tip - 0.5},#{y + (height / 2.0) - 0.5} L #{base - 0.5},#{y + height - 0.5}"
       end
 
       # Returns [x, y, width, height] in whole pixels from the top left corner of the cell.
@@ -92,7 +111,7 @@ module Shellfie
 
           sides = [arms[(direction + 3) % 4], arms[(direction + 1) % 4]]
           opposite = arms[(direction + 2) % 4]
-          strokes(weight, sides, opposite, light).map do |offset, start|
+          arm_strokes(weight, sides, opposite, light).map do |offset, start|
             thickness = weight == 2 ? light * 2 : light
             arm_rectangle(direction, offset, start, thickness, width, height, light)
           end
@@ -101,7 +120,7 @@ module Shellfie
 
       # Returns the offset of every stroke of an arm from the middle, and where it starts on the way to the edge.
       # The first side is the one on the left when looking along the arm.
-      def strokes(weight, sides, opposite, light)
+      def arm_strokes(weight, sides, opposite, light)
         gap = (light * 1.5).round
         if weight == 3
           return [-1, 1].map do |side|
@@ -134,7 +153,7 @@ module Shellfie
         first, last = forward ? [origin + start, along] : [0, origin + light - start]
         vertical ? [from, first, thickness, last - first] : [first, from, last - first, thickness]
       end
-      private_class_method :arc, :line_rectangles, :strokes, :arm_rectangle
+      private_class_method :arc, :separator, :line_rectangles, :arm_strokes, :arm_rectangle
     end
   end
 end

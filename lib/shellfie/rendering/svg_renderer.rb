@@ -202,19 +202,19 @@ module Shellfie
         cells = 0
         segments = line[:segments].map do |segment|
           start = cells
-          x = cell_x(cells, geometry)
           cells += Terminal::TextMetrics.cell_width(segment.text, ambiguous_width: geometry[:ambiguous_width])
-          [segment_svg(segment, x, top, (cell_x(cells, geometry) - x).round(2), geometry),
+          [segment_svg(segment, start, cells, top, geometry),
            *segment_shapes(segment, start, top, geometry)].join("\n")
         end
         [selected, *segments].compact.join("\n")
       end
 
-      def segment_svg(segment, x, top, width, geometry)
+      def segment_svg(segment, start, finish, top, geometry)
+        left = pixel_x(start, geometry)
         foreground, background = segment_colors(segment)
         [
-          segment_background(background, x, top, width, geometry),
-          segment_text(segment, foreground, x, top, geometry)
+          segment_background(background, left, top, pixel_x(finish, geometry) - left, geometry),
+          segment_text(segment, foreground, cell_x(start, geometry), top, geometry)
         ].compact.join("\n")
       end
 
@@ -255,14 +255,14 @@ module Shellfie
       def segment_shapes(segment, start, top, geometry)
         return [] if segment.conceal || segment.text.ascii_only?
 
-        left = ->(cells) { content_x(geometry) + (cells * geometry[:scaled_font_size] * 0.6).round }
         light = BoxDrawing.light_width(geometry[:scaled_font_size])
         cells = Terminal::TextMetrics.graphemes(segment.text).filter_map do |grapheme|
           from = start
           start += Terminal::TextMetrics.grapheme_width(grapheme, ambiguous_width: geometry[:ambiguous_width])
           next unless BoxDrawing.shape?(grapheme)
 
-          { text: grapheme, x: left.call(from), y: top, width: left.call(start) - left.call(from), height: geometry[:scaled_line_height] }
+          { text: grapheme, x: pixel_x(from, geometry), y: top, width: pixel_x(start, geometry) - pixel_x(from, geometry),
+            height: geometry[:scaled_line_height] }
         end
         color = escape(segment_colors(segment).first)
         dim = segment.dim ? 0.6 : 1
@@ -272,10 +272,13 @@ module Shellfie
           %(<path d="#{path}" fill="#{color}" fill-opacity="#{((opacity || 1) * dim).round(2)}"#{blink} shape-rendering="crispEdges"/>)
         end
         # Paths run through the middle of pixels, which is half a pixel further in SVG.
-        arcs = BoxDrawing.arcs(cells, light).map do |arc|
-          %(<path d="#{arc}" transform="translate(0.5 0.5)" fill="none" stroke="#{color}" stroke-width="#{light}" stroke-opacity="#{dim}"#{blink}/>)
+        triangles = BoxDrawing.triangles(cells).map do |path|
+          %(<path d="#{path}" transform="translate(0.5 0.5)" fill="#{color}" fill-opacity="#{dim}"#{blink}/>)
         end
-        fills + arcs
+        strokes = BoxDrawing.strokes(cells, light).map do |path|
+          %(<path d="#{path}" transform="translate(0.5 0.5)" fill="none" stroke="#{color}" stroke-width="#{light}" stroke-opacity="#{dim}"#{blink}/>)
+        end
+        fills + triangles + strokes
       end
 
       # Pins runs to the cell grid so columns stay aligned whichever monospace font the viewer has.
@@ -299,6 +302,11 @@ module Shellfie
 
       def cell_x(cells, geometry)
         (content_x(geometry) + (cells * geometry[:scaled_font_size] * 0.6)).round(2)
+      end
+
+      # Backgrounds and shapes meet only on whole pixels.
+      def pixel_x(cells, geometry)
+        content_x(geometry) + (cells * geometry[:scaled_font_size] * 0.6).round
       end
 
       def segment_text_attributes(segment)

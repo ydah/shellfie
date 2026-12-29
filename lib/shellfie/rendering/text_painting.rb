@@ -184,16 +184,17 @@ module Shellfie
         BoxDrawing.fills(cells, light).each do |opacity, rectangles|
           ImageMagickCommandBuilder.pixel_rectangles(convert, rectangles, opacity: opacity)
         end
-        draw_arcs(convert, BoxDrawing.arcs(cells, light), color, light)
+        BoxDrawing.triangles(cells).each { |path| ImageMagickCommandBuilder.path(convert, path) }
+        draw_strokes(convert, BoxDrawing.strokes(cells, light), color, light)
       end
 
-      def draw_arcs(convert, arcs, color, light)
-        return if arcs.empty?
+      def draw_strokes(convert, paths, color, light)
+        return if paths.empty?
 
         convert.fill 'none'
         convert.stroke color
         convert.strokewidth light
-        arcs.each { |arc| ImageMagickCommandBuilder.path(convert, arc) }
+        paths.each { |path| ImageMagickCommandBuilder.path(convert, path) }
         convert.stroke 'none'
       end
 

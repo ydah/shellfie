@@ -11,10 +11,10 @@ module Shellfie
       MIN_WIDTH = 300
       # ponytail: the screen allocates every row at once; allocate rows lazily to lift this limit.
       MAX_ROWS = 50_000
-      # Sequences that move the cursor to another line or erase other lines.
-      CURSOR_MOVEMENT = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc])/
+      # Sequences that move the cursor to another line, erase other lines, or switch to line drawing characters.
+      SCREEN_CONTROL = /\e(?:\[\??[\d;]*[ABEFHJLMSTdfhrsu]|[78DEMc]|[()]0)/
       STYLE = /\e\[[\d;:]*m/
-      private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :CURSOR_MOVEMENT, :STYLE
+      private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :SCREEN_CONTROL, :STYLE
 
       module_function
 
@@ -70,10 +70,10 @@ module Shellfie
 
       # Programs that show progress go back to earlier lines, so what they leave on the screen counts.
       def redraw(content, columns)
-        return content unless content.match?(CURSOR_MOVEMENT)
+        return content unless content.match?(SCREEN_CONTROL)
 
         rows = content.count("\n") + (content.size / columns) + Program::ROWS
-        raise ConfigError, "Text that moves the cursor is too long (max #{MAX_ROWS} lines)" if rows > MAX_ROWS
+        raise ConfigError, "Text that controls the screen is too long (max #{MAX_ROWS} lines)" if rows > MAX_ROWS
 
         screen = Terminal::Screen.new(columns: columns, rows: rows)
         screen.feed(content.gsub(/\r?\n/, "\r\n")).render_lines.join("\n")
