@@ -14,6 +14,8 @@ module Shellfie
       :command,
       :head,
       :tail,
+      :columns,
+      :rows,
       :title,
       :theme,
       :color_scheme,

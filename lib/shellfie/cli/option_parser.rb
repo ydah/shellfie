@@ -194,6 +194,7 @@ module Shellfie
             opts.banner += "\n       shellfie run -o PATH [options] -- COMMAND [ARGUMENTS]" unless record
             session_output_options(opts, options)
             line_options(opts, options, 'COMMAND') unless record
+            size_options(opts, options) unless record
             idle_option(opts, options) unless record
             opts.on('--cassette PATH', 'Write an offline replay cassette') { |path| options.cassette = path }
             opts.on('--yaml PATH', 'Write an editable compose recording') { |path| options.yaml = path } if record
@@ -213,6 +214,15 @@ module Shellfie
             raise ValidationError, 'idle time limit must be positive' unless value.positive?
 
             options.idle_time_limit = value
+          end
+        end
+
+        def size_options(opts, options)
+          opts.on('--columns N', Integer, 'Terminal width for COMMAND (default 100)') do |value|
+            options.columns = parse_size(value, 'columns', 500)
+          end
+          opts.on('--rows N', Integer, 'Terminal height for COMMAND, where animations scroll (default 40)') do |value|
+            options.rows = parse_size(value, 'rows', 200)
           end
         end
 
@@ -283,6 +293,12 @@ module Shellfie
           return seed if seed&.between?(0, 2_147_483_647)
 
           raise ValidationError, 'seed must be between 0 and 2147483647'
+        end
+
+        def parse_size(value, name, limit)
+          return value if value.between?(1, limit)
+
+          raise ValidationError, "#{name} must be between 1 and #{limit}"
         end
 
         def parse_lines(value)

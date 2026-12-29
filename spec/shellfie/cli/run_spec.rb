@@ -178,7 +178,7 @@ RSpec.describe Shellfie::CLI do
       progress = 'printf "1%%\n2%%\n\033[2A\033[Jdone\n"; seq 1 9'
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--head', '2', '--tail', '1', '--', 'sh', '-c', progress)[1].lines.drop(1).join)
         .to eq("done\n1\n... 7 lines omitted ...\n9\n")
-      expect(shellfie('run', 'session.yml', '--tail', '1')).to eq([1, '', "Error: --head, --tail, and --idle-time-limit require a command after --\n"])
+      expect(shellfie('run', 'session.yml', '--tail', '1')).to eq([1, '', "Error: --tail requires a command after --\n"])
     end
 
     it 'types the command and plays the output with its timing in animations' do
@@ -194,6 +194,20 @@ RSpec.describe Shellfie::CLI do
       output = cast.lines.drop(1).map { |line| JSON.parse(line) }
       expect(output.map(&:last).join).to eq("$ echo a; sleep 0.6; echo b\r\na\r\nb\r\n")
       expect(output.find { |event| event.last == "b\r\n" }.first).to be_between(0.15, 0.45)
+    end
+
+    it 'gives the program a terminal of the requested size' do
+      size = ->(*options) { shellfie('run', '-o', '-', '--format', 'txt', *options, '--', 'stty size <&1')[1].lines.last }
+      expect(size.call).to eq("40 100\n")
+      expect(size.call('--columns', '200', '--rows', '5')).to eq("5 200\n")
+
+      events = JSON.parse(shellfie('run', '-o', '-', '--format', 'json', '--animate', '--rows', '3', '--', 'seq 9')[1])['events']
+      expect(events.last['screen']).to eq(%w[8 9])
+      shellfie('run', '-o', 'wide.svg', '--no-shadow', '--columns', '200', '--', "printf '#{'x' * 200}'")
+      expect(File.read('wide.svg')[/<svg[^>]* width="(\d+)"/, 1].to_i).to be > 200 * 8.4
+
+      expect(shellfie('run', '-o', 'x.svg', '--columns', '501', '--', 'touch ran')).to eq([2, '', "Error: columns must be between 1 and 500\n"])
+      expect(shellfie('run', 'session.yml', '--rows', '5')).to eq([1, '', "Error: --rows requires a command after --\n"])
     end
 
     it 'fits the window to every screen, also when one is empty' do

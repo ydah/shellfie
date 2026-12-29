@@ -33,18 +33,18 @@ module Shellfie
       end
 
       # Plays the events below the command. Titles and prompts are the ones of still images.
-      def recording(events, command:, title: nil, idle_limit: nil)
+      def recording(events, command:, columns:, rows:, title: nil, idle_limit: nil)
         events = Terminal::Asciicast.limit_idle(events, idle_limit) if idle_limit
         prompt = { text: "#{TextInput::PROMPT}#{command.gsub(/\r?\n/, "\r\n")}\r\n", delay: 0.0, visible: true }
         limit = Config::DEFAULTS[:limits][:max_characters] - prompt[:text].length
-        events = Terminal::Asciicast.fit_frames([prompt, *events], COLUMNS, ROWS, limit: limit)
-        Session::Recording.new(columns: COLUMNS, rows: ROWS, title: title || 'Terminal', events: events)
+        events = Terminal::Asciicast.fit_frames([prompt, *events], columns, rows, limit: limit)
+        Session::Recording.new(columns: columns, rows: rows, title: title || 'Terminal', events: events)
       end
 
       # Returns what the program printed as events of a recording, and the Process::Status.
-      def run(program)
+      def run(program, columns:, rows:)
         PTY.open do |terminal, child|
-          child.winsize = [ROWS, COLUMNS]
+          child.winsize = [rows, columns]
           arguments = program.size == 1 ? program : [[program.first, program.first], *program.drop(1)]
           pid = Process.spawn(ENVIRONMENT, *arguments, in: File::NULL, out: child, err: child, pgroup: true)
           child.close

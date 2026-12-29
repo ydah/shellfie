@@ -28,7 +28,7 @@ module Shellfie
         lines = []
         lines << Line.new(prompt: PROMPT, command: command) if command
         lines << Line.new(output: content) unless content.empty?
-        fitted = fit(theme: theme || Config::DEFAULTS[:theme], lines: lines)
+        fitted = fit({ theme: theme || Config::DEFAULTS[:theme], lines: lines }, columns)
         animate && command ? type_command(fitted) : fitted
       end
 
@@ -38,7 +38,8 @@ module Shellfie
         screens = recording.render_config(theme: theme, animated: true).frames.map do |frame|
           Frame.new(screen: frame.screen.join("\n").rstrip.split("\n", -1), delay: frame.delay)
         end
-        fitted = fit(theme: theme, lines: [Line.new(output: screens.flat_map(&:screen).uniq.join("\n"))])
+        lines = [Line.new(output: screens.flat_map(&:screen).uniq.join("\n"))]
+        fitted = fit({ theme: theme, lines: lines }, recording.screen.columns)
         Config.new(fitted.to_h.merge(lines: [], frames: [Frame.new(prompt: PROMPT, type: command), *screens]))
       end
 
@@ -84,9 +85,9 @@ module Shellfie
         Config.new(config.to_h.merge(lines: [], frames: frames))
       end
 
-      # Makes the window as wide as the longest line, and wraps lines that are longer than MAX_COLUMNS.
-      def fit(values)
-        widest = build(values, MAX_COLUMNS)
+      # Makes the window as wide as the longest line, and wraps lines that are longer than the terminal and MAX_COLUMNS.
+      def fit(values, columns)
+        widest = build(values, [columns, MAX_COLUMNS].max)
         columns = Renderer.new(widest).layout(shadow: false)[:lines].map do |line|
           line[:segments].sum { |segment| Terminal::TextMetrics.cell_width(segment.text) }
         end.max.to_i
