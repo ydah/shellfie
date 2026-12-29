@@ -28,7 +28,13 @@ module Shellfie
       class << self
         def parse(command, args)
           options = Options.new
-          parser_for(command, options)&.parse!(args)
+          parser = parser_for(command, options)
+          # Without this, -h would stand for another option that starts with h, such as --head.
+          parser&.on_tail('-h', '--help', 'Show this help') do
+            puts parser
+            exit
+          end
+          parser&.parse!(args)
           options.freeze
         end
 

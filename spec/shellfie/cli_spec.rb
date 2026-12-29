@@ -16,6 +16,13 @@ RSpec.describe Shellfie::CLI do
       expect { cli.run }.to output(/shellfie #{Shellfie::VERSION}/o).to_stdout
     end
 
+    it 'shows the options of a command with -h' do
+      %w[generate run record replay watch].product(%w[-h --help]).each do |command, flag|
+        expect { expect { described_class.new([command, flag]).run }.to raise_error(SystemExit) { |error| expect(error.status).to eq(0) } }
+          .to output(/\AUsage: shellfie #{command} .*--theme/m).to_stdout
+      end
+    end
+
     it 'shows help with --help' do
       cli = described_class.new(['help'])
       expect { cli.run }.to output(/Usage:/).to_stdout
