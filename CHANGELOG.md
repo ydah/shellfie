@@ -101,6 +101,8 @@
 - List the formats that can be used when an output format is not supported.
 - Check every file given to `validate` and `format` instead of ignoring all but the first.
 - Say which file and line have a YAML syntax error.
+- Reject repeated keys and further documents in a YAML file, which were ignored and which `format` deleted.
+- Say which value needs quotes when YAML reads it as a date, time, or symbol.
 - Add the line and column of errors to the JSON and SARIF reports of `validate`, so that code scanning can show them in place.
 - Report NUL characters in paths, font names, commands, and environment variables without a backtrace.
 - Report arguments that a command does not use instead of ignoring them.

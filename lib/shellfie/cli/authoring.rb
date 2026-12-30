@@ -123,6 +123,7 @@ module Shellfie
         raise ConfigError, 'Input and -o output are required' unless input && options.output
         raise ValidationError, 'interval must be positive' unless options.interval.positive?
         raise ConfigError, '--check cannot be combined with watch' if options.check
+        raise ParseError, "Input file not found: #{input}" unless File.file?(input)
 
         overwrite = CLI::Options.new(**options.to_h, force: true).freeze
 

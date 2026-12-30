@@ -196,6 +196,11 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  it 'does not watch a missing file' do
+    expect { expect { described_class.new(%w[watch missing.yml -o out.svg]).run }.to raise_error(SystemExit) { |error| expect(error.status).to eq(2) } }
+      .to output("Error: Input file not found: missing.yml\n").to_stderr
+  end
+
   it 'keeps watching after an error' do
     Dir.mktmpdir do |dir|
       input = File.join(dir, 'root.yml')

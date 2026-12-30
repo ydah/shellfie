@@ -59,14 +59,44 @@ module Shellfie
     end
 
     def parse(content, path: nil, symbolize_names: true)
-      validate_tree(YAML.safe_load(content, symbolize_names: symbolize_names, aliases: true))
+      value = validate_tree(YAML.safe_load(content, symbolize_names: symbolize_names, aliases: true))
+      reject_ignored_parts(content, path)
+      value
     rescue Psych::SyntaxError => e
-      problem = [e.problem, e.context].compact.join(' ')
-      raise ParseError, "Invalid YAML syntax: #{problem} at line #{e.line} column #{e.column}" unless path
+      raise error_at(path, e.line, e.column, "Invalid YAML syntax: #{[e.problem, e.context].compact.join(' ')}")
+    rescue Psych::DisallowedClass => e
+      # The scalars that YAML turns into dates, times, and symbols.
+      scalar = YAML.parse(content).grep(Psych::Nodes::Scalar).find { |node| node.plain && node.value.match?(/\A(?:\d{4}-\d\d?-\d\d?(?:\z|[Tt\s])|:.)/) }
+      raise ParseError, "#{"#{path}: " if path}Invalid YAML syntax: #{e.message}" unless scalar
 
-      raise ParseError, "#{path}:#{e.line}:#{e.column}: Invalid YAML syntax: #{problem}"
+      raise error_at(path, scalar.start_line + 1, scalar.start_column + 1, "Put quotes around #{scalar.value} to use it as text")
     rescue Psych::Exception => e
       raise ParseError, "#{"#{path}: " if path}Invalid YAML syntax: #{e.message}"
+    end
+
+    def error_at(path, line, column, message)
+      ParseError.new(path ? "#{path}:#{line}:#{column}: #{message}" : "#{message} at line #{line} column #{column}")
+    end
+
+    # YAML.safe_load silently drops all but the first document and all but the last of equal keys.
+    def reject_ignored_parts(content, path)
+      stack = YAML.parse_stream(content).children.reject { |document| document.root.is_a?(Psych::Nodes::Scalar) && document.root.value.empty? }
+      second = stack[1]
+      raise error_at(path, second.start_line + 1, second.start_column + 1, 'Only one YAML document is allowed in a file') if second
+
+      until stack.empty?
+        node = stack.pop
+        reject_repeated_key(node, path) if node.is_a?(Psych::Nodes::Mapping)
+        stack.concat(node.children) if node.children
+      end
+    end
+
+    def reject_repeated_key(mapping, path)
+      keys = mapping.children.each_slice(2).map(&:first).select { |key| key.is_a?(Psych::Nodes::Scalar) && key.value != '<<' }
+      return if keys.uniq(&:value).size == keys.size
+
+      key = keys.group_by(&:value).values.find { |same| same.size > 1 }[1]
+      raise error_at(path, key.start_line + 1, key.start_column + 1, "Repeated key: #{key.value}")
     end
 
     def validate_tree(value)

@@ -66,6 +66,20 @@ RSpec.describe Shellfie::Parser do
       expect(described_class.parse_string("frames: [{ delay: 0 }, { delay: #{long_delay - 1} }]").frames.size).to eq(2)
     end
 
+    it 'rejects parts of YAML files that would be ignored or are not text' do
+      {
+        "---\nlines: []\n---\nlines: []\n" => 'Only one YAML document is allowed in a file at line 3 column 1',
+        "title: a\nlines:\n  - output: b\n    output: c\n" => 'Repeated key: output at line 4 column 5',
+        "title: 2026-1\nlines:\n  - output: 2026-12-31\n" => 'Put quotes around 2026-12-31 to use it as text at line 3 column 13',
+        "title: 2026-12-31 10:00:00\n" => 'Put quotes around 2026-12-31 10:00:00 to use it as text at line 1 column 8',
+        "title: :a\n" => 'Put quotes around :a to use it as text at line 1 column 8'
+      }.each do |yaml, message|
+        expect { described_class.parse_string(yaml) }.to raise_error(Shellfie::ParseError, message), yaml
+      end
+      merged = "---\nlines:\n  - &first { output: a }\n  - &second { prompt: b }\n  - <<: *first\n    <<: *second\n---\n"
+      expect(described_class.parse_string(merged).lines.size).to eq(3)
+    end
+
     it 'limits nesting and the number of collections' do
       nested = ->(depth) { "#{'[' * depth}#{']' * depth}" }
       expect(Shellfie::YAMLSafety.validate_tree(YAML.safe_load(nested.call(101)))).to be_an(Array)
