@@ -23,8 +23,12 @@ RSpec.describe 'SVG output' do
 
   it 'draws box and block characters as shapes that meet and keeps their text for selection' do
     shapes = lambda do |svg|
-      svg.scan(/<path d="(M[^"]*z)"[^>]*crispEdges"\/>/).map do |(path)|
-        path.scan(/M(\d+) (\d+)h(\d+)v(\d+)h-(\d+)z/).map { |match| match.map(&:to_i).first(4) }
+      svg.scan(/<path d="(m[^"]*z)"[^>]*crispEdges"\/>/).map do |(path)|
+        left = top = 0
+        path.scan(/m(-?\d+) (-?\d+)h(\d+)v(\d+)h-\d+z/).map do |match|
+          x, y, width, height = match.map(&:to_i)
+          [left += x, top += y, width, height]
+        end
       end
     end
 
@@ -35,6 +39,10 @@ RSpec.describe 'SVG output' do
     expect(below.map { |rectangle| rectangle[1] }.uniq).to eq([first[0][1] + first[0][3]])
     expect(svg[/<path[^>]*fill="#000003"[^>]*>/]).to include('fill-opacity="1"')
     expect(svg).to match(/<tspan x="[\d.]+">a<\/tspan><tspan x="[^>]* fill-opacity="0">██<\/tspan>/)
+
+    x, y, width, height = first[0]
+    size = [width / 4, height / 2]
+    expect(shapes.call(render(output: 'a▘▗'))).to eq([[[x, y, *size], [x + (width * 3 / 4), y + (height / 2), *size]]])
 
     svg = render(output: "\e[2;5m─░╭")
     expect(svg.scan(/<path [^>]*class="blink"[^>]*>/).map { |path| path[/(?:fill|stroke)-opacity="([^"]*)"/, 1] }).to eq(%w[0.6 0.15 0.6])

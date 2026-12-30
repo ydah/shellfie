@@ -268,8 +268,7 @@ module Shellfie
         dim = segment.dim ? 0.6 : 1
         blink = ' class="blink"' if segment.blink
         fills = BoxDrawing.fills(cells, light).map do |opacity, rectangles|
-          path = rectangles.map { |x, y, width, height| "M#{x} #{y}h#{width}v#{height}h#{-width}z" }.join
-          %(<path d="#{path}" fill="#{color}" fill-opacity="#{((opacity || 1) * dim).round(2)}"#{blink} shape-rendering="crispEdges"/>)
+          %(<path d="#{rectangles_path(rectangles)}" fill="#{color}" fill-opacity="#{((opacity || 1) * dim).round(2)}"#{blink} shape-rendering="crispEdges"/>)
         end
         # Paths run through the middle of pixels, which is half a pixel further in SVG.
         triangles = BoxDrawing.triangles(cells).map do |path|
@@ -279,6 +278,13 @@ module Shellfie
           %(<path d="#{path}" transform="translate(0.5 0.5)" fill="none" stroke="#{color}" stroke-width="#{light}" stroke-opacity="#{dim}"#{blink}/>)
         end
         fills + triangles + strokes
+      end
+
+      # Distances between rectangles repeat, so they compress much better than positions.
+      def rectangles_path(rectangles)
+        [[0, 0], *rectangles].each_cons(2).map do |(left, top), (x, y, width, height)|
+          "m#{x - left} #{y - top}h#{width}v#{height}h#{-width}z"
+        end.join
       end
 
       # Pins runs to the cell grid so columns stay aligned whichever monospace font the viewer has.
