@@ -48,6 +48,12 @@ module Shellfie
     rescue SystemCallError => e
       warn_error "Error: #{e.message}"
       exit 5
+    rescue ArgumentError => e
+      # Ruby raises this for paths, commands, and environment variables, which can come from any setting.
+      raise unless e.message.include?('null byte')
+
+      warn_error 'Error: Paths, fonts, commands, and environment variables must not contain NUL characters'
+      exit 2
     rescue Interrupt
       warn_error 'Interrupted'
       exit 130

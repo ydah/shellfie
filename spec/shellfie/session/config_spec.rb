@@ -386,6 +386,15 @@ RSpec.describe Shellfie::Session::Config do
     end
   end
 
+  it 'rejects NUL characters in the path of an include' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'session.yml')
+      File.write(path, %(version: 2\ninclude: "a\\0b.yml"\nsteps: []\n))
+
+      expect { described_class.parse(path) }.to raise_error(Shellfie::ParseError, /must not contain NUL characters/)
+    end
+  end
+
   it 'does not let a nested include relax its root policy' do
     Dir.mktmpdir do |dir|
       root = File.join(dir, 'root')

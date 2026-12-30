@@ -49,7 +49,10 @@ module Shellfie
         lines = []
         lines << Line.new(prompt: prompt || PROMPT, command: command) if command
         if highlight
-          lines.concat(highlight_lines(content, visible_numbers(highlight, total, head, tail).to_set))
+          numbers = visible_numbers(highlight, total, head, tail)
+          raise ConfigError, '--head and --tail omit every line to highlight' if numbers.empty?
+
+          lines.concat(highlight_lines(content, numbers.to_set))
         elsif !content.empty?
           lines << Line.new(output: content)
         end

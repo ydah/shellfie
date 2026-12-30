@@ -83,6 +83,7 @@ module Shellfie
 
         def resolve_path(included, path, policy)
           raise ParseError, 'Included session path must be a string' unless included.is_a?(String)
+          raise ParseError, 'Included session path must not contain NUL characters' if included.include?("\0")
 
           resolved = File.realpath(File.expand_path(included, File.dirname(path)))
           if policy == 'root' && resolved != @root && !resolved.start_with?("#{@root}#{File::SEPARATOR}")

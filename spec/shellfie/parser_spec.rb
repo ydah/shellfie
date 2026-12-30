@@ -188,6 +188,11 @@ RSpec.describe Shellfie::Parser do
       end
     end
 
+    it 'rejects NUL characters in the path of an include' do
+      expect { described_class.parse_string(%(include: "a\\0b.yml"\nlines:\n  - output: ok\n), base_dir: Dir.pwd) }
+        .to raise_error(Shellfie::ParseError, /must not contain NUL characters/)
+    end
+
     it 'can restrict includes to the root configuration directory' do
       Dir.mktmpdir do |dir|
         root = File.join(dir, 'root')

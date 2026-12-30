@@ -101,6 +101,7 @@
 - Check every file given to `validate` and `format` instead of ignoring all but the first.
 - Say which file and line have a YAML syntax error.
 - Add the line and column of errors to the JSON and SARIF reports of `validate`, so that code scanning can show them in place.
+- Report NUL characters in paths, font names, commands, and environment variables without a backtrace.
 - Report arguments that a command does not use instead of ignoring them.
 - Reject one output file such as `-o out.svg` for several inputs instead of creating a directory with that name.
 - Fix a possible deadlock on Ruby 3.0 when several threads start rendering, as `generate --jobs` does.

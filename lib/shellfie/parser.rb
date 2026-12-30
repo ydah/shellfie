@@ -110,6 +110,7 @@ module Shellfie
 
       def resolve_include(include_path, base_dir, root:, policy:)
         raise ParseError, 'Included configuration path must be a string' unless include_path.is_a?(String)
+        raise ParseError, 'Included configuration path must not contain NUL characters' if include_path.include?("\0")
 
         include_file = File.expand_path(include_path, base_dir)
         raise ParseError, "Included configuration file not found: #{include_path}" unless File.exist?(include_file)

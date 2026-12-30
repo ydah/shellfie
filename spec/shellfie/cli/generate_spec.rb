@@ -77,6 +77,7 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --text --highlight /a] => [2, 'highlight pattern must look like /error/'],
       %w[ok.yml -o new.svg --text --highlight /(/] => [2, 'highlight pattern is invalid: '],
       %w[ok.yml -o new.svg --text --highlight /nope/] => [1, 'No line matches /nope/'],
+      %w[ok.yml -o new.svg --text --tail 1 --highlight /lines/] => [1, '--head and --tail omit every line to highlight'],
       %w[ok.yml -o new.svg --text --highlight 1-999999] => [1, 'Line 999999 cannot be highlighted'],
       %w[ok.yml -o new.gif --text --animate --highlight 1] => [1, '--highlight requires a still image'],
       %w[ok.yml -o new.svg --font-size 0] => [2, 'font size must be between 1 and 200'],
@@ -106,6 +107,11 @@ RSpec.describe Shellfie::CLI do
         expect(shellfie('generate', *args)).to match([status, '', include(message)])
         expect(contents.call).to eq(before)
       end
+    end
+
+    it 'reports NUL characters in settings without a backtrace' do
+      expect(shellfie('generate', 'ok.yml', '-o', 'new.png', '--font', "a\0b"))
+        .to match([2, '', /\AError: .* must not contain NUL characters\n\z/])
     end
 
     it 'names outputs after their inputs and reports them' do
