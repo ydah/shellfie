@@ -74,6 +74,9 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --text --highlight 3-2] => [2, 'highlight must be line numbers, such as 3,5-7'],
       %w[ok.yml -o new.svg --text --highlight 1,] => [2, 'highlight must be line numbers, such as 3,5-7'],
       %w[ok.yml -o new.svg --text --highlight 0] => [2, 'highlight must be line numbers, such as 3,5-7'],
+      %w[ok.yml -o new.svg --text --highlight /a] => [2, 'highlight pattern must look like /error/'],
+      %w[ok.yml -o new.svg --text --highlight /(/] => [2, 'highlight pattern is invalid: '],
+      %w[ok.yml -o new.svg --text --highlight /nope/] => [1, 'No line matches /nope/'],
       %w[ok.yml -o new.svg --text --highlight 1-999999] => [1, 'Line 999999 cannot be highlighted'],
       %w[ok.yml -o new.gif --text --animate --highlight 1] => [1, '--highlight requires a still image'],
       %w[ok.yml -o new.svg --font-size 0] => [2, 'font size must be between 1 and 200'],
@@ -217,6 +220,7 @@ RSpec.describe Shellfie::CLI do
         expect(marked.call('--highlight', '1,3-4').map(&:first)).to eq(%w[one three four])
         expect(marked.call('--highlight', '1,3-4').map { |_words, color| color == red }).to eq([false, true, true])
         expect(marked.call('--highlight', '1,2,4', '--head', '1', '--tail', '2', '--command', 'x').map(&:first)).to eq(%w[one four])
+        expect(marked.call('--highlight', '/^THREE|O$/i')).to eq([['two', red], ['three', red]])
         expect(text("1\n2\n3", '--highlight', '2')).to eq("1\n2\n3\n")
       end
 

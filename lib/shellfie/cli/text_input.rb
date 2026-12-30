@@ -40,6 +40,7 @@ module Shellfie
 
         content = redraw(Terminal::ANSINormalization.seven_bit(text).delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
         total = content.count("\n") + 1
+        highlight = matching_lines(content, highlight) if highlight.is_a?(Regexp)
         content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?
 
@@ -126,6 +127,13 @@ module Shellfie
         end.join("\n")
       end
 
+      def matching_lines(content, pattern)
+        numbers = content.split("\n", -1).each.with_index(1).filter_map do |line, number|
+          number..number if Terminal::ANSINormalization.normalize(line).gsub(STYLE, '').match?(pattern)
+        end
+        numbers.empty? ? raise(ConfigError, "No line matches #{pattern.inspect}") : numbers
+      end
+
       # Returns where the lines of the whole output are after `crop`, which puts one line in place of the omitted ones.
       def visible_numbers(ranges, total, head, tail)
         missing = ranges.map(&:end).max
@@ -177,7 +185,7 @@ module Shellfie
         Config.new(**values, window: { width: [width, MIN_WIDTH].max, overflow: 'wrap' })
       end
       private_class_method :appearance, :read, :redraw, :crop, :omitted_count, :number_lines, :visible_numbers,
-                           :highlight_lines, :last_styles, :type_command, :fit, :build
+                           :matching_lines, :highlight_lines, :last_styles, :type_command, :fit, :build
     end
   end
 end

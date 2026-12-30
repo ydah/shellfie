@@ -123,7 +123,7 @@ shellfie generate build.log --text --tail 20 -o build.png
 shellfie run -o card.png --background ff7a18,5b2bd9 -- git status
 ```
 
-Repeat `-o` to save the same result in several formats, such as `-o demo.gif -o demo.mp4`. The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal, 100 columns wide by default, so that it prints colors, and gives it no input. A single argument runs in a shell. Add `--head N`, `--tail N`, or both to shorten long output; a line shows how much was omitted. `--highlight 3,5-7` marks lines of still images by their number in the whole output. Programs that redraw progress are shown as they finish.
+Repeat `-o` to save the same result in several formats, such as `-o demo.gif -o demo.mp4`. The window fits the text; lines longer than 160 columns wrap. `run --` starts the command in a terminal, 100 columns wide by default, so that it prints colors, and gives it no input. A single argument runs in a shell. Add `--head N`, `--tail N`, or both to shorten long output; a line shows how much was omitted. `--highlight 3,5-7` marks lines of still images by their number in the whole output, and `--highlight /error/i` marks the lines that match a regular expression. Programs that redraw progress are shown as they finish.
 
 Animated formats type the command and play its output with the original timing, scrolling after 40 lines. `--columns N` and `--rows N` change the size of the terminal. `--idle-time-limit SECONDS` shortens long waits, and `--playback-speed` changes the pace. With `--head` or `--tail`, the output appears at once. `-o demo.cast` writes an asciinema recording.
 
@@ -355,7 +355,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--command TEXT` | Show a command above the output of `--text` |
 | `--prompt TEXT` | Prompt in front of the command of `--command` or `run --`, such as `'❯ '`; may contain ANSI colors |
 | `--head N`, `--tail N` | Keep only the first or last lines of the output of `--text` or `run --` |
-| `--highlight LINES` | Highlight lines of the output of `--text` or `run --`, such as `3,5-7` |
+| `--highlight LINES` | Highlight lines of the output of `--text` or `run --`, such as `3,5-7` or `/error/i` |
 | `--line-numbers` | Number the lines of the output of `--text` or `run --` |
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |

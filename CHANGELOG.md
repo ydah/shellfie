@@ -7,7 +7,7 @@
 - Add `generate --text`, which renders the output of any command or a log file without a configuration, with `--command` to show the command above it.
 - Add `shellfie run -o PATH -- COMMAND`, which runs a command in a terminal and renders its output in color. Animations play the output with its original timing, `--idle-time-limit` shortens long waits, and `--columns` and `--rows` set the size of the terminal.
 - Add `--head` and `--tail` to `generate --text` and `run --` to shorten long output of up to 32 MB.
-- Add `--highlight` to `generate --text` and `run --` to mark lines of the output.
+- Add `--highlight` to `generate --text` and `run --` to mark lines of the output by number or by a pattern such as `/error/i`.
 - Add `--line-numbers` to `generate --text` and `run --`.
 - Add `--prompt` to `generate --text` and `run --` to replace the `$ ` in front of the command.
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.

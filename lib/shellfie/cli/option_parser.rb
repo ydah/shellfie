@@ -249,8 +249,8 @@ module Shellfie
           opts.on('--tail N', Integer, "Keep the last N lines of the output of #{source}") do |value|
             options.tail = parse_lines(value)
           end
-          opts.on('--highlight LINES', "Highlight lines of the output of #{source}, such as 3,5-7") do |value|
-            options.highlight = parse_line_ranges(value)
+          opts.on('--highlight LINES', "Highlight lines of the output of #{source}, such as 3,5-7 or /error/") do |value|
+            options.highlight = value.start_with?('/') ? parse_pattern(value) : parse_line_ranges(value)
           end
           opts.on('--line-numbers', "Number the lines of the output of #{source}") { options.line_numbers = true }
         end
@@ -349,10 +349,19 @@ module Shellfie
           value.split(',', -1).map do |part|
             first, last = part.strip.match(/\A(\d+)(?:-(\d+))?\z/)&.captures
             range = first.to_i..(last || first).to_i
-            raise ValidationError, 'highlight must be line numbers, such as 3,5-7' unless range.begin.positive? && range.any?
+            raise ValidationError, 'highlight must be line numbers, such as 3,5-7, or a pattern, such as /error/' unless range.begin.positive? && range.any?
 
             range
           end
+        end
+
+        def parse_pattern(value)
+          pattern, ignore_case = Terminal::TextMetrics.utf8(value).match(%r{\A/(.+)/(i?)\z})&.captures
+          raise ValidationError, 'highlight pattern must look like /error/ or /error/i' unless pattern
+
+          Regexp.new(pattern, ignore_case == 'i')
+        rescue RegexpError => e
+          raise ValidationError, "highlight pattern is invalid: #{e.message}"
         end
 
         def parse_jobs(value)
