@@ -20,7 +20,7 @@
 - Add CJK text and color emoji, including flags, keycaps, skin tones, and joined emoji, to raster output by choosing fonts by glyph coverage.
 - Add `nord`, `gruvbox_dark`, `tokyo_night`, `rose_pine`, `solarized_light`, `github_light`, `catppuccin_latte`, and `gruvbox_light` color schemes and `generate --color-scheme`.
 - Add appearance options such as `--color-scheme`, `--scale`, `--width`, `--no-shadow`, and `--no-header` to `run`, `record`, and `replay`, and accept `generate` options in `watch`.
-- Render asciinema v2 and v3 recordings with `replay`, and shorten long pauses with `--idle-time-limit`.
+- Render asciinema v1, v2, and v3 recordings with `replay`, and shorten long pauses with `--idle-time-limit`.
 - Add `replay --from` and `--to` to render a part of a recording, or its screen at a given time.
 - Complete options and values such as themes, color schemes, and formats, not only command names, in bash, zsh, fish, and PowerShell.
 - Add DEC line drawing, absolute rows, character erase, scrolling, repeat, back-tab, tab stops, autowrap and origin modes, and full and soft reset to terminal emulation, and keep safe OSC 8 links from sessions.

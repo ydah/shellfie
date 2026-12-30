@@ -32,6 +32,25 @@ RSpec.describe Shellfie::Terminal::Asciicast do
     expect(session.to_h).to include(columns: 30, rows: 2, exit_status: 3)
   end
 
+  it 'reads version 1 output with delays before the text' do
+    recording = { version: 1, width: 20, height: 3, duration: 3.0, title: 'Old', env: {}, stdout: [[0.5, 'a'], [2, "b\r\n"], [1, 'c']] }
+
+    [JSON.generate(recording), JSON.pretty_generate(recording)].each do |json|
+      session = read(json)
+      expect(session.events.map { |event| event.values_at(:text, :delay) }).to eq([['', 0.5], ['a', 2.0], ["b\r\n", 1.0], ['c', 0.0]])
+      expect(session.to_h).to include(title: 'Old', columns: 20, rows: 3)
+    end
+    [{ height: nil }, { stdout: ['a'] }, { stdout: [['x', 'a']] }].each do |change|
+      expect { read(recording.merge(change)) }.to raise_error(Shellfie::ParseError, /Invalid asciicast recording/), change.inspect
+    end
+  end
+
+  it 'reads files with a byte order mark and says which line is damaged' do
+    expect(read("\uFEFF#{JSON.generate(header)}", [0, 'o', 'a']).screen.lines).to eq(['a'])
+    expect { read(header, '# note', [0, 'o', 'a'], '[0.5, "o"') }
+      .to raise_error(Shellfie::ParseError, 'Invalid asciicast recording: line 4 is not valid JSON')
+  end
+
   it 'shortens idle time from the header unless a limit is given' do
     records = [header.merge(idle_time_limit: 2), [0, 'o', 'a'], [60, 'o', 'b']]
 

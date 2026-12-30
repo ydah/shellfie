@@ -43,14 +43,14 @@ module Shellfie
       end
 
       def self.parse(content, idle_limit: nil, from: nil, to: nil)
-        text = content.dup.force_encoding(Encoding::UTF_8).scrub
+        text = content.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
         if Terminal::Asciicast.recording?(text)
           raw = Terminal::Asciicast.parse(text, idle_limit: idle_limit, from: from, to: to)
           validate(raw.merge(version: 1))
           return raw
         end
 
-        raw = JSON.parse(content, symbolize_names: true)
+        raw = JSON.parse(text, symbolize_names: true)
         validate(raw)
         events = raw[:events] || []
         events = Terminal::Asciicast.limit_idle(events, idle_limit) if idle_limit

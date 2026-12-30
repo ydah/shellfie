@@ -7,7 +7,7 @@ require_relative 'screen'
 
 module Shellfie
   module Terminal
-    # Reads asciinema v2 and v3 and writes v2. Events are { text:, delay: } with the delay in seconds after the text.
+    # Reads asciinema v1, v2, and v3 and writes v2. Events are { text:, delay: } with the delay in seconds after the text.
     module Asciicast
       MAX_FRAMES = 450
       MIN_FRAME_SECONDS = 1.0 / 30
@@ -27,6 +27,8 @@ module Shellfie
       end
 
       def recording?(content)
+        return true if version1(content)
+
         header = JSON.parse(content.each_line.first.to_s)
         header.is_a?(Hash) && [2, 3].include?(header['version'])
       rescue JSON::ParserError
@@ -34,8 +36,7 @@ module Shellfie
       end
 
       def parse(content, idle_limit: nil, from: nil, to: nil)
-        header, *records = content.each_line.reject { |line| line.strip.empty? || line.start_with?('#') }
-                                  .map { |line| JSON.parse(line) }
+        header, *records = version1(content) || parse_lines(content)
         raise TypeError, 'events must be arrays' unless records.all?(Array)
 
         relative = header['version'] == 3
@@ -52,6 +53,27 @@ module Shellfie
           events: fit_frames(events, columns, rows), exit_status: status && Integer(status) }
       rescue JSON::ParserError, KeyError, IndexError, TypeError, NoMethodError, ArgumentError => e
         raise ParseError, "Invalid asciicast recording: #{e.message}"
+      end
+
+      # Version 1 is one JSON document with [delay, text] pairs, which are like the output events of version 3.
+      def version1(content)
+        return unless content.include?('"stdout"')
+
+        raw = JSON.parse(content)
+        return unless raw.is_a?(Hash) && raw['stdout'].is_a?(Array)
+
+        header = { 'version' => 3, 'term' => { 'cols' => raw['width'], 'rows' => raw['height'] }, 'title' => raw['title'] }
+        [header, *raw['stdout'].map { |delay, text| [delay, 'o', text] }]
+      rescue JSON::ParserError
+        nil
+      end
+
+      def parse_lines(content)
+        content.each_line.with_index(1).filter_map do |line, number|
+          JSON.parse(line) unless line.strip.empty? || line.start_with?('#')
+        rescue JSON::ParserError
+          raise ArgumentError, "line #{number} is not valid JSON"
+        end
       end
 
       def limit_idle(events, seconds)

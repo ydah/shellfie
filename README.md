@@ -209,7 +209,7 @@ shellfie record session.yml --yaml editable-recording.yml
 shellfie replay session.json -o session.gif --animate
 ```
 
-`replay` also renders asciinema v2 and v3 recordings. Rapid output is joined into fewer frames to stay within the resource limits:
+`replay` also renders asciinema v1, v2, and v3 recordings. Rapid output is joined into fewer frames to stay within the resource limits:
 
 ```bash
 shellfie replay demo.cast -o demo.svg --animate --idle-time-limit 2
