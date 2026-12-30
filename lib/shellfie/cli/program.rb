@@ -38,11 +38,11 @@ module Shellfie
       end
 
       # Plays the events below the command. Titles and prompts are the ones of still images.
-      def recording(events, command:, columns:, rows:, title: nil, idle_limit: nil)
+      def recording(events, command:, columns:, rows:, prompt: nil, title: nil, idle_limit: nil)
         events = Terminal::Asciicast.limit_idle(events, idle_limit) if idle_limit
-        prompt = { text: "#{TextInput::PROMPT}#{command.gsub(/\r?\n/, "\r\n")}\r\n", delay: 0.0, visible: true }
-        limit = Config::DEFAULTS[:limits][:max_characters] - prompt[:text].length
-        events = Terminal::Asciicast.fit_frames([prompt, *events], columns, rows, limit: limit)
+        first = { text: "#{prompt || TextInput::PROMPT}#{command.gsub(/\r?\n/, "\r\n")}\r\n", delay: 0.0, visible: true }
+        limit = Config::DEFAULTS[:limits][:max_characters] - first[:text].length
+        events = Terminal::Asciicast.fit_frames([first, *events], columns, rows, limit: limit)
         Session::Recording.new(columns: columns, rows: rows, title: title || 'Terminal', events: events)
       end
 

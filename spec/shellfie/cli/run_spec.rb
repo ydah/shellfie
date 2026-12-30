@@ -170,6 +170,11 @@ RSpec.describe Shellfie::CLI do
 
     it 'renders the output of a program that sees a terminal' do
       script = 'test -t 1 && printf "\033[31mred\033[0m\n"; test -t 0 || echo "$TERM $1"'
+      %w[txt cast].each do |format|
+        expect(shellfie('run', '-o', '-', '--format', format, '--prompt', '% ', '--', 'echo', 'hi')[1]).to include('% echo hi')
+      end
+      expect(shellfie('run', '-o', 'prompt.svg', '--animate', '--prompt', '% ', '--quiet', '--', 'echo', 'hi').first).to eq(0)
+      expect(File.read('prompt.svg')).to include('% echo hi').and(satisfy { |svg| !svg.include?('$ ') })
       expect(shellfie('run', '-o', 'out.svg', '--title', 'My title', '--quiet', '--', 'sh', '-c', script, 'sh', 'a b')).to eq([0, '', ''])
       expect(File.read('out.svg')).to include('My title', '>red<', 'xterm-256color a b')
       expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo', 'a b', '', "it's", '--quiet', '--a=b', 'HEAD~2', '~x', '日本'))

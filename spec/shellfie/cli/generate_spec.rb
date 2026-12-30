@@ -62,6 +62,8 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o missing.svg --check] => [5, 'Output is missing: missing.svg'],
       %w[ok.yml -o old.svg/new.svg] => [5, 'Output directory is not writable'],
       %w[ok.yml -o new.svg --command ls] => [1, '--command requires --text'],
+      %w[ok.yml -o new.svg --text --prompt >] => [1, '--prompt requires --command'],
+      ['ok.yml', '-o', 'new.svg', '--text', '--command', 'x', '--prompt', "a\nb"] => [2, 'prompt must be a single line'],
       %w[ok.yml -o new.svg --tail 2] => [1, '--head and --tail require --text'],
       %w[ok.yml -o new.svg --highlight 2] => [1, '--highlight requires --text'],
       %w[ok.yml -o new.svg --line-numbers] => [1, '--line-numbers requires --text'],
@@ -214,6 +216,10 @@ RSpec.describe Shellfie::CLI do
         expect(marked.call('--highlight', '1,3-4').map { |_words, color| color == red }).to eq([false, true, true])
         expect(marked.call('--highlight', '1,2,4', '--head', '1', '--tail', '2', '--command', 'x').map(&:first)).to eq(%w[one four])
         expect(text("1\n2\n3", '--highlight', '2')).to eq("1\n2\n3\n")
+      end
+
+      it 'shows another prompt in front of the command' do
+        expect(text("a\n", '--command', 'ls', '--prompt', '% ')).to eq("% ls\na\n")
       end
 
       it 'numbers the lines of the whole output without moving their text' do

@@ -34,7 +34,7 @@ module Shellfie
       end
 
       def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, line_numbers: false,
-                 command: nil, theme: nil, font: {}, animate: false)
+                 command: nil, prompt: nil, theme: nil, font: {}, animate: false)
         raise ConfigError, '--highlight requires a still image' if highlight && animate
         raise ConfigError, '--line-numbers requires a still image' if line_numbers && animate
 
@@ -46,7 +46,7 @@ module Shellfie
         content = number_lines(content, head.to_i, omitted_count(total, head, tail)) if line_numbers && !content.empty?
 
         lines = []
-        lines << Line.new(prompt: PROMPT, command: command) if command
+        lines << Line.new(prompt: prompt || PROMPT, command: command) if command
         if highlight
           lines.concat(highlight_lines(content, visible_numbers(highlight, total, head, tail).to_set))
         elsif !content.empty?
@@ -59,14 +59,14 @@ module Shellfie
       end
 
       # Types the command, and then plays the recording in a window that fits every screen of it.
-      def play(recording, command:, theme: nil, font: {})
+      def play(recording, command:, prompt: nil, theme: nil, font: {})
         theme ||= Config::DEFAULTS[:theme]
         screens = recording.render_config(theme: theme, animated: true).frames.map do |frame|
           Frame.new(screen: frame.screen.join("\n").rstrip.split("\n", -1), delay: frame.delay)
         end
         lines = [Line.new(output: screens.flat_map(&:screen).uniq.join("\n"))]
         fitted = fit(appearance(theme, font).merge(lines: lines), recording.screen.columns)
-        Config.new(fitted.to_h.merge(lines: [], frames: [Frame.new(prompt: PROMPT, type: command), *screens]))
+        Config.new(fitted.to_h.merge(lines: [], frames: [Frame.new(prompt: prompt || PROMPT, type: command), *screens]))
       end
 
       def appearance(theme, font)

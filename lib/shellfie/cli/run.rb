@@ -12,7 +12,7 @@ module Shellfie
       private
 
       def run_session(options)
-        option = %i[head tail highlight line_numbers columns rows idle_time_limit].find { |name| options[name] }
+        option = %i[prompt head tail highlight line_numbers columns rows idle_time_limit].find { |name| options[name] }
         raise ConfigError, "--#{option.to_s.tr('_', '-')} requires a command after --" if option
 
         capture_live_session(options, recording: false)
@@ -46,15 +46,16 @@ module Shellfie
         animate = output[:animate]
         cast = %w[asciicast cast].include?(format)
         if (animate || cast) && !options.head && !options.tail
-          recording = Program.recording(events, command: command, title: options.title, idle_limit: options.idle_time_limit, **size)
+          recording = Program.recording(events, command: command, prompt: options.prompt, title: options.title,
+                                                idle_limit: options.idle_time_limit, **size)
           return write_session_cast(recording, path, format, options) if cast
 
-          config = TextInput.play(recording, command: command, theme: options.theme, font: font_overrides(options))
+          config = TextInput.play(recording, command: command, prompt: options.prompt, theme: options.theme, font: font_overrides(options))
         else
           config = TextInput.config(events.map { |event| event[:text] }.join,
                                     columns: size[:columns], head: options.head, tail: options.tail, highlight: options.highlight,
-                                    line_numbers: options.line_numbers, command: command, theme: options.theme,
-                                    font: font_overrides(options), animate: animate)
+                                    line_numbers: options.line_numbers, command: command, prompt: options.prompt,
+                                    theme: options.theme, font: font_overrides(options), animate: animate)
         end
         write_rendered_output(apply_overrides(config, options), path, animate: animate, format: format, options: options)
       end

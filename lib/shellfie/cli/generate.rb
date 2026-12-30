@@ -44,6 +44,7 @@ module Shellfie
 
         to_stdout = options.output&.include?('-')
         raise ConfigError, '--command requires --text' if options.command && !options.text
+        raise ConfigError, '--prompt requires --command' if options.prompt && !options.command
         raise ConfigError, '--head and --tail require --text' if (options.head || options.tail) && !options.text
         raise ConfigError, '--highlight requires --text' if options.highlight && !options.text
         raise ConfigError, '--line-numbers requires --text' if options.line_numbers && !options.text
@@ -86,7 +87,7 @@ module Shellfie
       def read_input(input_file, options)
         return read_configuration(input_file) unless options.text
 
-        TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate,
+        TextInput.parse(input_file, command: options.command, prompt: options.prompt, theme: options.theme, animate: options.animate,
                                     head: options.head, tail: options.tail, highlight: options.highlight,
                                     line_numbers: options.line_numbers, font: font_overrides(options))
       end

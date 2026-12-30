@@ -234,6 +234,11 @@ module Shellfie
         end
 
         def line_options(opts, options, source)
+          opts.on('--prompt TEXT', "Prompt in front of the command, such as '❯ ' (default '$ ')") do |value|
+            raise ValidationError, 'prompt must be a single line' if value.match?(/[\r\n]/)
+
+            options.prompt = value
+          end
           opts.on('--head N', Integer, "Keep the first N lines of the output of #{source}") do |value|
             options.head = parse_lines(value)
           end

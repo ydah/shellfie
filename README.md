@@ -353,6 +353,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--preset NAME` | Exact `readme`, `ogp`, `widescreen`, `standard`, or `vertical` canvas |
 | `--text` | Read the input as terminal output instead of YAML |
 | `--command TEXT` | Show a command above the output of `--text` |
+| `--prompt TEXT` | Prompt in front of the command of `--command` or `run --`, such as `'❯ '`; may contain ANSI colors |
 | `--head N`, `--tail N` | Keep only the first or last lines of the output of `--text` or `run --` |
 | `--highlight LINES` | Highlight lines of the output of `--text` or `run --`, such as `3,5-7` |
 | `--line-numbers` | Number the lines of the output of `--text` or `run --` |
