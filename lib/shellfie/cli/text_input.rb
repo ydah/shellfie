@@ -38,7 +38,7 @@ module Shellfie
         raise ConfigError, '--highlight requires a still image' if highlight && animate
         raise ConfigError, '--line-numbers requires a still image' if line_numbers && animate
 
-        content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
+        content = redraw(Terminal::ANSINormalization.seven_bit(text).delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
         total = content.count("\n") + 1
         content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?

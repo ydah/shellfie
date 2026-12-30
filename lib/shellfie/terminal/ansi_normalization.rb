@@ -17,6 +17,12 @@ module Shellfie
 
     module_function
 
+      # Replaces 8-bit control characters such as U+009B with the escape sequences that they stand for.
+      def seven_bit(text)
+        text = TextMetrics.utf8(text)
+        text.ascii_only? ? text : text.gsub(/[\u0080-\u009f]/) { |character| "\e#{(character.ord - 0x40).chr}" }
+      end
+
       def normalize(text, tab_width: 8, osc_policy: 'ignore')
         text = TextMetrics.utf8(text)
         return text unless text.gsub(ANSI_REGEX, '').match?(CONTROL_CHARACTER_REGEX)

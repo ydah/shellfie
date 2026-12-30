@@ -65,6 +65,7 @@
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.
 - Fix charset, keypad, and private control sequences leaking into output as text.
+- Apply 8-bit control characters such as U+009B instead of drawing them and the rest of their sequence as text.
 - Wrap text that continues a full line after a program leaves the alternate screen instead of overwriting the last character.
 - Stop `doctor` from failing when ImageMagick lacks SVG support, which rendering never uses.
 - Stop `format` from silently deleting YAML comments; `--force` drops them.

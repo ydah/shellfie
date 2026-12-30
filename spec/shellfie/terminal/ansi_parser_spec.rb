@@ -320,4 +320,11 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
 
     expect(texts).to eq(['┌─┐ lqk', '┌─┐ lqk', 'lqk'])
   end
+
+  it 'applies 8-bit control characters' do
+    segments = described_class.new.parse("a\u009b31mred\u009b0m\u009d0;title\u009c b")
+
+    expect(segments.map(&:text)).to eq(['a', 'red', ' b'])
+    expect(segments[1].foreground).to eq(described_class.new.parse("\e[31mred").first.foreground)
+  end
 end

@@ -71,7 +71,7 @@ module Shellfie
       end
 
       def normalized_input(text)
-        input = @pending_osc + text.to_s
+        input = @pending_osc + ANSINormalization.seven_bit(text.to_s)
         reject_terminal_graphics(input)
         input, @pending_osc = split_incomplete_osc(input)
         ANSINormalization.normalize(input, tab_width: @tab_width, osc_policy: @osc_policy)

@@ -481,4 +481,10 @@ RSpec.describe Shellfie::Terminal::Screen do
     screen.feed("\e]0;#{oversized}").feed("t\ad\e\\")
     expect(screen.to_s).to eq('abcd')
   end
+
+  it 'applies 8-bit control characters' do
+    screen = described_class.new(columns: 10, rows: 3).feed("ab\u0085cd\u009b3;4Hx\u009d0;title\u009cy")
+
+    expect(screen.lines).to eq(['ab', 'cd', '   xy'])
+  end
 end

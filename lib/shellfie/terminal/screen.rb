@@ -32,8 +32,7 @@ module Shellfie
       end
 
       def feed(text)
-        input = text.to_s.dup.force_encoding(Encoding::UTF_8).scrub
-        input = discard_control_prefix(input)
+        input = discard_control_prefix(ANSINormalization.seven_bit(text.to_s))
         input = @pending_control << input
         if @graphics_policy == 'error' && input.match?(ANSINormalization::GRAPHICS_CONTROL_PREFIX)
           raise ValidationError,
