@@ -315,6 +315,7 @@ module Shellfie
         owner.text += grapheme
         new_width = TextMetrics.grapheme_width(owner.text)
         if old_width == 1 && new_width == 2 && owner_column + 1 < @columns
+          clear_wide_cell(@row, owner_column + 1)
           @cells[@row][owner_column + 1] = CONTINUATION
           @column += 1
           if @column >= @columns

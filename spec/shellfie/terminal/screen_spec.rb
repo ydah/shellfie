@@ -391,6 +391,7 @@ RSpec.describe Shellfie::Terminal::Screen do
     'pulls a wide character back while autowrap is off' => [["\e[?7labcde界"], ['abcd界'], [0, 5]],
     'overwrites half of a wide character with a non-ASCII one' => [["界\e[2Gé"], [' é'], [0, 2]],
     'widens a character when an emoji selector follows' => [['❤', "\ufe0f", 'X'], ['❤️X'], [0, 3]],
+    'widens a character over half of a wide one' => [["a日\e[1G❤", "\ufe0f", 'X'], ['❤️X'], [0, 3]],
     'wraps after a character widened at the edge' => [['abcd❤', "\ufe0f", 'X'], ['abcd❤️', 'X'], [1, 1]],
     'keeps the wrap of a character widened in the last column' => [['abcde❤', "\ufe0f", 'X'], ['abcde❤️', 'X'], [1, 1]],
     'cancels a pending wrap on line feed' => [["abcdef\nX"], ['abcdef', '     X'], [1, 5]],

@@ -350,8 +350,9 @@ module Shellfie
         [geometry[:scaled_height] - geometry[:scaled_title_bar] - (geometry[:scaled_padding] * 2), 1].max
       end
 
+      # One character that XML forbids would keep browsers from showing the whole image.
       def escape(value)
-        CGI.escapeHTML(value.to_s)
+        CGI.escapeHTML(Terminal::TextMetrics.utf8(value.to_s).gsub(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/, "\ufffd"))
       end
     end
   end

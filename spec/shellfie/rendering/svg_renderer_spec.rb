@@ -46,6 +46,11 @@ RSpec.describe 'SVG output' do
     expect(render(output: '╱plain')).not_to include('crispEdges')
   end
 
+  it 'stays valid XML when the text or the title has characters that XML forbids' do
+    svg = render(output: "a\ufffeb\uffff<", title: "x\u0001\e&")
+    expect(svg).to include("a\ufffdb\ufffd&lt;", ">x\ufffd\ufffd&amp;</title>")
+  end
+
   it 'applies each text style only to the text that has it' do
     styles = {
       "\e[1m" => { 'font-weight' => 700 }, "\e[3m" => { 'font-style' => 'italic' },

@@ -46,6 +46,8 @@
 
 ### Fixed
 
+- Keep SVG files valid when the text contains characters that XML forbids.
+- Remove the other half of a wide character that a widened emoji covers.
 - Use the bright colors of `one_dark`, `solarized_dark`, and `catppuccin_mocha` instead of the ones of the window theme.
 - Remove the thin line between neighbouring selected lines in raster output.
 - Say how to shorten output that is too long, and that animated formats need `--animate`.
