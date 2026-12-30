@@ -21,6 +21,10 @@ module Shellfie
     include Run
     include Authoring
 
+    SEVERAL_ARGUMENTS = %w[generate g validate format].freeze
+    NO_ARGUMENTS = %w[init themes doctor version].freeze
+    private_constant :SEVERAL_ARGUMENTS, :NO_ARGUMENTS
+
     def initialize(args)
       @args = args.dup
     end
@@ -29,9 +33,11 @@ module Shellfie
       return puts(OptionParser.help) if @args.empty?
 
       command = @args.shift
+      command, @args = @args.first, ['--help'] if command == 'help' && !@args.empty?
       separator = @args.index('--') if command == 'run'
       @program = @args.slice!(separator..).drop(1) if separator
       options = OptionParser.parse(command, @args)
+      reject_extra_arguments(command) unless @program
       dispatch(command, options)
     rescue Shellfie::Error => e
       warn_error "Error: #{e.message}"
@@ -48,6 +54,15 @@ module Shellfie
     end
 
     private
+
+    def reject_extra_arguments(command)
+      return if SEVERAL_ARGUMENTS.include?(command) || !OptionParser::COMMANDS.key?(command)
+
+      extra = @args[NO_ARGUMENTS.include?(command) ? 0 : 1]
+      return unless extra
+
+      raise ConfigError, "Unexpected argument: #{extra}#{'; put -- before a command to run it' if command == 'run'}"
+    end
 
     def dispatch(command, options)
       case command

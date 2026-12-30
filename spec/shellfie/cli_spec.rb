@@ -35,6 +35,19 @@ RSpec.describe Shellfie::CLI do
       expect { cli.run }.to output(/Usage:/).to_stdout
     end
 
+    it 'shows the usage of a command with help COMMAND' do
+      expect { expect { described_class.new(%w[help themes]).run }.to raise_error(SystemExit) }.to output(/\AUsage: shellfie themes$/).to_stdout
+      expect { expect { described_class.new(%w[help nope]).run }.to raise_error(SystemExit) }.to output(/Unknown command: nope/).to_stderr
+    end
+
+    it 'rejects arguments that a command does not use' do
+      { %w[themes a] => 'a', %w[compile a.yml b.yml] => 'b.yml', %w[schema 1 2] => '2', %w[replay a.cast b.cast] => 'b.cast',
+        %w[run ls lib] => 'lib; put -- before a command to run it' }.each do |args, message|
+        expect { expect { described_class.new(args).run }.to raise_error(SystemExit) { |error| expect(error.status).to eq(1) } }
+          .to output("Error: Unexpected argument: #{message}\n").to_stderr
+      end
+    end
+
     it 'shows the colors of themes only in a terminal' do
       list = lambda do |tty|
         output = StringIO.new
