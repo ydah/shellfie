@@ -23,23 +23,25 @@ module Shellfie
         text.ascii_only? ? text : text.gsub(/[\u0080-\u009f]/) { |character| "\e#{(character.ord - 0x40).chr}" }
       end
 
-      def normalize(text, tab_width: 8, osc_policy: 'ignore')
+      def initial_charsets
+        { active: '(', '(' => 'B', ')' => 'B' }
+      end
+
+      # Updates `charsets`, so that a caller can keep the character sets for its next line.
+      def normalize(text, tab_width: 8, osc_policy: 'ignore', charsets: initial_charsets)
         text = TextMetrics.utf8(text)
-        return text unless text.gsub(ANSI_REGEX, '').match?(CONTROL_CHARACTER_REGEX)
+        return text unless charsets[charsets[:active]] == '0' || text.gsub(ANSI_REGEX, '').match?(CONTROL_CHARACTER_REGEX)
 
         text = text.gsub(STRING_CONTROL_REGEX, '').gsub(INCOMPLETE_STRING_CONTROL_REGEX, '')
         text = text.gsub(OSC_REGEX) do |sequence|
           osc_policy == 'ignore' || !sequence.start_with?("\e]8;") ? '' : sequence
         end
-        apply_line_controls(text, tab_width: tab_width)
+        apply_line_controls(text, tab_width: tab_width, charsets: charsets)
       end
 
-      def apply_line_controls(text, tab_width: 8)
+      def apply_line_controls(text, tab_width:, charsets:)
         buffer = ANSILineBuffer.new(tab_width: tab_width)
         scanner = StringScanner.new(text)
-        # ponytail: every line starts with the ASCII set; keep the sets in ANSIParser if a box must span lines.
-        charsets = { '(' => 'B', ')' => 'B' }
-        active_charset = '('
 
         until scanner.eos?
           if scanner.scan(ANSI_REGEX)
@@ -73,14 +75,14 @@ module Shellfie
           end
 
           if scanner.scan(/[\x0e\x0f]/)
-            active_charset = scanner.matched == "\x0e" ? ')' : '('
+            charsets[:active] = scanner.matched == "\x0e" ? ')' : '('
             next
           end
 
           next if scanner.skip(OTHER_ESCAPE_REGEX)
 
           character = scanner.scan(/\X/)
-          character = character.tr(*LINE_DRAWING) if charsets[active_charset] == '0'
+          character = character.tr(*LINE_DRAWING) if charsets[charsets[:active]] == '0'
           buffer.write_character(character)
         end
 

@@ -321,6 +321,14 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
     expect(texts).to eq(['┌─┐ lqk', '┌─┐ lqk', 'lqk'])
   end
 
+  it 'keeps the character set for the next line unless the state is per line' do
+    texts = { persistent: %w[┌ └┘ mj], line: %w[┌ mj mj] }
+    texts.each do |state_mode, expected|
+      parser = described_class.new(state_mode: state_mode)
+      expect(["\e(0l", 'mj', "\e(Bmj"].map { |line| parser.parse(line).map(&:text).join }).to eq(expected)
+    end
+  end
+
   it 'applies 8-bit control characters' do
     segments = described_class.new.parse("a\u009b31mred\u009b0m\u009d0;title\u009c b")
 

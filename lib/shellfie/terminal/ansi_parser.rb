@@ -25,6 +25,7 @@ module Shellfie
         @graphics_policy = graphics_policy.to_s
         @link = nil
         @pending_osc = +''
+        @charsets = ANSINormalization.initial_charsets
         reset_state
       end
 
@@ -69,13 +70,15 @@ module Shellfie
 
         reset_state
         @link = nil
+        @charsets = ANSINormalization.initial_charsets
       end
 
       def normalized_input(text)
         input = @pending_osc + ANSINormalization.seven_bit(text.to_s)
         reject_terminal_graphics(input)
         input, @pending_osc = split_incomplete_osc(input)
-        ANSINormalization.normalize(input, tab_width: @tab_width, osc_policy: @osc_policy)
+        ANSINormalization.normalize(input, tab_width: @tab_width, osc_policy: @osc_policy,
+                                           charsets: @charsets)
       end
 
       def scan_segments(input)

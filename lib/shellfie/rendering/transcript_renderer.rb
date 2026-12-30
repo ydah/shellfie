@@ -127,9 +127,8 @@ module Shellfie
       end
 
       def plain_text(value)
-        value.to_s.split("\n", -1).map do |line|
-          Terminal::ANSIParser.new(state_mode: :line).parse(line).map(&:text).join
-        end.join("\n")
+        parser = Terminal::ANSIParser.new
+        value.to_s.split("\n", -1).map { |line| parser.parse(line).map(&:text).join }.join("\n")
       end
     end
   end
