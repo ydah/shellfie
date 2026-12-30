@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'yaml'
 require_relative 'config'
 require_relative 'errors'
 require_relative 'frame'

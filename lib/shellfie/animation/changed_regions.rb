@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'mini_magick'
+autoload :MiniMagick, 'mini_magick'
 require_relative '../errors'
 require_relative 'frame_file'
 

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'mini_magick'
+autoload :MiniMagick, 'mini_magick'
 require_relative 'terminal/ansi_parser'
 require_relative 'dependency_checker'
 require_relative 'rendering/font_resolver'

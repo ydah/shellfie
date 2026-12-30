@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'tempfile'
-require 'mini_magick'
+autoload :MiniMagick, 'mini_magick'
 
 module Shellfie
   module Rendering

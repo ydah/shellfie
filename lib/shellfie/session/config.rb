@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'yaml'
 require 'did_you_mean'
 require 'rbconfig'
 require 'rubygems/requirement'

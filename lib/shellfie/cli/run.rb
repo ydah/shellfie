@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'fileutils'
-require 'yaml'
 require_relative '../session/cassette'
 require_relative '../output_writer'
 require_relative '../session/config'

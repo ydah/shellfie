@@ -40,6 +40,16 @@ RSpec.describe Shellfie::CLI do
       expect { expect { described_class.new(%w[help nope]).run }.to raise_error(SystemExit) }.to output(/Unknown command: nope/).to_stderr
     end
 
+    it 'renders text to SVG without loading the YAML parser or MiniMagick' do
+      Dir.mktmpdir do |dir|
+        script = 'before = $LOADED_FEATURES.dup; require "shellfie/cli"; Shellfie::CLI.new(ARGV).run; ' \
+                 'puts ($LOADED_FEATURES - before).grep(/psych|mini_magick/)'
+        output, status = Open3.capture2(RbConfig.ruby, '-I', File.expand_path('../../lib', __dir__), '-e', script,
+                                        'generate', '-', '--text', '--quiet', '-o', File.join(dir, 'a.svg'), stdin_data: 'text')
+        expect([output, status.success?]).to eq(['', true])
+      end
+    end
+
     it 'rejects arguments that a command does not use' do
       { %w[themes a] => 'a', %w[compile a.yml b.yml] => 'b.yml', %w[schema 1 2] => '2', %w[replay a.cast b.cast] => 'b.cast',
         %w[run ls lib] => 'lib; put -- before a command to run it' }.each do |args, message|

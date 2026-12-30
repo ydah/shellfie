@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 require_relative 'errors'
-require 'yaml'
+
+# Loading the YAML parser takes longer than rendering a small image, and only configurations need it.
+autoload :Psych, 'psych'
+autoload :YAML, 'yaml'
 
 module Shellfie
   module YAMLSafety

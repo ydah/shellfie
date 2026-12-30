@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
 require 'strscan'
-require 'uri'
 require_relative 'ansi_colors'
 require_relative 'ansi_normalization'
 require_relative 'segment'
 require_relative '../errors'
+
+autoload :URI, 'uri'
 
 module Shellfie
   module Terminal

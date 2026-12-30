@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'mini_magick'
+autoload :MiniMagick, 'mini_magick'
 
 module Shellfie
   module Rendering

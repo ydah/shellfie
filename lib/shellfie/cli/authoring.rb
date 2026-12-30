@@ -3,7 +3,6 @@
 require 'fileutils'
 require 'json'
 require 'tempfile'
-require 'yaml'
 
 module Shellfie
   class CLI
