@@ -218,19 +218,6 @@ RSpec.describe Shellfie::Animation::Generator do
       end
     end
 
-    it 'rejects timelines that would expand beyond the encoded frame limit' do
-      config = Shellfie::Config.new(
-        animation: { framerate: 120 },
-        frames: [Shellfie::Frame.new(output: 'x', delay: 60_000)]
-      )
-      generator = described_class.new(config)
-      frames = generator.send(:animation_frames)
-
-      expect do
-        generator.send(:validate_workload, frames, scale: 1, shadow: false)
-      end.to raise_error(Shellfie::ResourceLimitError, /timeline/)
-    end
-
     it 'never replaces an unrelated directory with a PNG sequence' do
       generator = described_class.new(Shellfie::Config.new)
 

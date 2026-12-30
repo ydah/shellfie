@@ -27,7 +27,10 @@ module Shellfie
       MAX_FRAME_BATCH = 8
       # Plain pixels are faster than PNG, but take 4 bytes each on the disk.
       MAX_RAW_BYTES = 512 * 1024 * 1024
-      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES
+      VIDEO_FORMATS = %w[mp4 webm].freeze
+      # Videos repeat every frame until the next one, which takes much less time than drawing frames.
+      VIDEO_FRAMES_PER_RENDER_FRAME = 10
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :VIDEO_FORMATS, :VIDEO_FRAMES_PER_RENDER_FRAME
 
       attr_reader :config, :theme
 
@@ -50,6 +53,7 @@ module Shellfie
         chrome_cache = Rendering::ChromeCache.new
         begin
           frames = prepared_frames(scale: scale, shadow: shadow)
+          validate_video_frame_count(frames) if VIDEO_FORMATS.include?(extension)
           DependencyChecker.configure_mini_magick(timeout: 30 + frames.size)
           raw = extension != 'png-sequence' && raw_bytes(frames, scale: scale, shadow: shadow) <= MAX_RAW_BYTES
           images = render_frames(frames, scale: scale, shadow: shadow, transparent: transparent,
@@ -360,7 +364,6 @@ module Shellfie
       end
 
       def validate_workload(frames, scale:, shadow:)
-        validate_encoded_frame_count(frames)
         total_pixels = maximum_frame_pixels(frames, scale: scale, shadow: shadow) * frames.size
         if total_pixels > config.limits[:max_total_pixels]
           raise ResourceLimitError,
@@ -378,13 +381,13 @@ module Shellfie
         maximum_frame_pixels(frames, scale: scale, shadow: shadow) * frames.size * 4
       end
 
-      def validate_encoded_frame_count(frames)
+      def validate_video_frame_count(frames)
         speed = Rational(config.animation[:playback_speed].to_s)
         count = (frames.sum { |frame| frame[:delay] } * config.animation[:framerate] / (1_000 * speed)).ceil
-        return if count <= config.limits[:max_render_frames]
+        limit = config.limits[:max_render_frames] * VIDEO_FRAMES_PER_RENDER_FRAME
+        return if count <= limit
 
-        raise ResourceLimitError,
-              "Animation timeline would encode #{count} frames (max #{config.limits[:max_render_frames]})"
+        raise ResourceLimitError, "Video would have #{count} frames (max #{limit}); shorten it or write a GIF, which repeats no frames"
       end
 
       def maximum_frame_pixels(frames, scale:, shadow:)

@@ -94,7 +94,22 @@ RSpec.describe Shellfie::Animation::Generator do
     end
   end
 
-  it 'limits frames, encoded frames, pixels, and temporary data' do
+  it 'limits the frames of videos, which repeat what does not change' do
+    fake_rendering
+    allow(Shellfie::DependencyChecker).to receive(:ensure_ffmpeg)
+    allow(Shellfie::Animation::FFmpegEncoder).to receive(:encode) { |_images, path, **| File.write(path, 'video') }
+    write = lambda do |format, delay|
+      described_class.new(config([delay, 500], animation: { framerate: 10 }, limits: { max_render_frames: 2 })).generate("out.#{format}")
+    end
+
+    %w[mp4 webm].each do |format|
+      expect { write.call(format, 1_500) }.not_to raise_error
+      expect { write.call(format, 1_600) }.to raise_error(Shellfie::ResourceLimitError, /would have 21 frames \(max 20\)/)
+    end
+    expect { write.call('apng', 1_600) }.not_to raise_error
+  end
+
+  it 'limits frames, pixels, and temporary data' do
     fake_rendering
     # Two frames without a shadow.
     geometry = Shellfie::Renderer.new(config([10])).estimate(shadow: false)
@@ -103,7 +118,7 @@ RSpec.describe Shellfie::Animation::Generator do
 
     expect(render.call({ max_render_frames: 10, max_total_pixels: pixels, max_temp_bytes: pixels * 4 })).to eq(2)
     expect { render.call({ max_render_frames: 1 }) }.to raise_error(Shellfie::ResourceLimitError, /generate 2 frames \(max 1\)/)
-    expect { render.call({ max_render_frames: 9 }) }.to raise_error(Shellfie::ResourceLimitError, /encode 10 frames \(max 9\)/)
+    expect(render.call({ max_render_frames: 2 }, [3_600_000, 500])).to eq(2)
     expect { render.call({ max_total_pixels: pixels - 1 }) }
       .to raise_error(Shellfie::ResourceLimitError, /too large \(#{pixels} pixels, max #{pixels - 1}\)/)
     expect { render.call({ max_temp_bytes: (pixels * 4) - 1 }) }
