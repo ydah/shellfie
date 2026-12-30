@@ -101,6 +101,7 @@
 - Check every file given to `validate` and `format` instead of ignoring all but the first.
 - Say which file and line have a YAML syntax error.
 - Report arguments that a command does not use instead of ignoring them.
+- Reject one output file such as `-o out.svg` for several inputs instead of creating a directory with that name.
 - Fix a possible deadlock on Ruby 3.0 when several threads start rendering, as `generate --jobs` does.
 - Keep fractions of a millisecond when `animation.playback_speed` is a whole number.
 

@@ -413,6 +413,11 @@ module Shellfie
         end
         return options.output unless multiple || batch_directory?(options.output, format)
 
+        extension = File.extname(options.output)
+        if SUPPORTED_FORMATS.include?(extension.delete_prefix('.').downcase) && !batch_directory?(options.output)
+          raise ConfigError, "#{options.output} is one file for several inputs; use a directory or a name such as {name}#{extension}"
+        end
+
         File.join(options.output, "#{name}.#{format}")
       end
 

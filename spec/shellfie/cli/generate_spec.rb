@@ -57,6 +57,7 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.mp4] => [1, 'static output does not support .mp4; add --animate'],
       %w[ok.yml -o new.jpg] => [1, 'static output does not support .jpg; use png, '],
       %w[anim.yml -o new.png] => [1, 'animated output does not support .png; use gif, '],
+      %w[ok.yml anim.yml -o new.svg] => [1, 'new.svg is one file for several inputs; use a directory or a name such as {name}.svg'],
       %w[anim.yml -o new.mp4 --transparent] => [1, 'MP4 output does not support transparency'],
       %w[ok.yml -o {name}-{nope}.svg] => [2, 'Unknown output template placeholder: {nope}'],
       %w[ok.yml -o old.svg] => [5, 'already exists: old.svg (use --force to overwrite)'],
