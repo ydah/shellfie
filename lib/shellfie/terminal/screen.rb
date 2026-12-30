@@ -14,7 +14,6 @@ module Shellfie
       }mx
       MAX_PENDING_CONTROL_BYTES = 1_048_576
       CONTINUATION = Object.new.freeze
-      LINE_DRAWING = ['`afgjklmnopqrstuvwxyz{|}~', '◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·'].freeze
 
       Cell = Struct.new(:text, :style)
       private_constant :Cell
@@ -252,7 +251,7 @@ module Shellfie
       end
 
       def write_ascii(text)
-        text = text.tr(*LINE_DRAWING) if @charsets[@active_charset] == '0'
+        text = text.tr(*ANSINormalization::LINE_DRAWING) if @charsets[@active_charset] == '0'
         @last_grapheme = text[-1]
         index = 0
         while index < text.length

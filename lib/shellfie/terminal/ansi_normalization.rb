@@ -13,6 +13,7 @@ module Shellfie
       GRAPHICS_CONTROL_PREFIX = /\e(?:_G|P[0-9;?]*q|\]1337;File=)/
       OTHER_ESCAPE_REGEX = %r{\e\[[0-?]*[ -/]*[@-~]|\e[ -/]+[0-~]|\e[0-OQ-WYZ\\`-~]}
       CONTROL_CHARACTER_REGEX = /[\x00-\x1f\x7f]/
+      LINE_DRAWING = ['`afgjklmnopqrstuvwxyz{|}~', '◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·'].freeze
 
     module_function
 
@@ -30,6 +31,9 @@ module Shellfie
       def apply_line_controls(text, tab_width: 8)
         buffer = ANSILineBuffer.new(tab_width: tab_width)
         scanner = StringScanner.new(text)
+        # ponytail: every line starts with the ASCII set; keep the sets in ANSIParser if a box must span lines.
+        charsets = { '(' => 'B', ')' => 'B' }
+        active_charset = '('
 
         until scanner.eos?
           if scanner.scan(ANSI_REGEX)
@@ -57,9 +61,21 @@ module Shellfie
             next
           end
 
+          if scanner.scan(/\e([()])([0-~])/)
+            charsets[scanner[1]] = scanner[2]
+            next
+          end
+
+          if scanner.scan(/[\x0e\x0f]/)
+            active_charset = scanner.matched == "\x0e" ? ')' : '('
+            next
+          end
+
           next if scanner.skip(OTHER_ESCAPE_REGEX)
 
-          buffer.write_character(scanner.scan(/\X/))
+          character = scanner.scan(/\X/)
+          character = character.tr(*LINE_DRAWING) if charsets[active_charset] == '0'
+          buffer.write_character(character)
         end
 
         buffer.to_s

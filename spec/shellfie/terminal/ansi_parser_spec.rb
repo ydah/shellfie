@@ -314,4 +314,10 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
       end
     end
   end
+
+  it 'draws the line drawing character set as boxes' do
+    texts = ["\e(0lqk\e(B lqk", "\e)0\x0elqk\x0f lqk", 'lqk'].map { |text| described_class.new.parse(text).map(&:text).join }
+
+    expect(texts).to eq(['┌─┐ lqk', '┌─┐ lqk', 'lqk'])
+  end
 end
