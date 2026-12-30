@@ -427,7 +427,7 @@ RSpec.describe Shellfie::CLI do
       expect(json.call('validate', 'session.yml', '--format', 'json'))
         .to include(valid: true, details: { version: 2, steps: 1, outputs: 2 })
       expect(json.call('validate', 'none.yml', '--format', 'json'))
-        .to include(valid: false, path: 'none.yml', errors: [{ message: include('not found') }])
+        .to include(valid: false, path: 'none.yml', errors: [{ path: 'none.yml', message: include('not found') }])
       results = ->(*args) { json.call('validate', *args, '--format', 'sarif')[:runs][0][:results] }
       expect(results.call('ok.yml')).to eq([])
       expect(results.call('none.yml')).to match(
@@ -463,6 +463,20 @@ RSpec.describe Shellfie::CLI do
       sarif = JSON.parse(shellfie('validate', *files, '--format', 'sarif')[1], symbolize_names: true)
       expect(sarif[:runs][0][:results].size).to eq(2)
       expect(shellfie('validate', *files, '--format', 'junit')[1]).to include('tests="4" failures="2"', 'name="none.yml"><failure')
+    end
+
+    it 'reports the location of errors, also in included files' do
+      File.write('part.yml', "title: a\nwindow:\n  widht: 3\n")
+      File.write('main.yml', "version: 1\ninclude: part.yml\nlines: []\n")
+      { 'part.yml' => 'part.yml', 'main.yml' => 'part.yml' }.each do |file, path|
+        report = JSON.parse(shellfie('validate', file, '--format', 'json')[1], symbolize_names: true)
+        expect(report[:errors]).to match([{ path: path, line: 3, column: 3, message: /part\.yml:3:3: Unknown window/ }])
+        sarif = JSON.parse(shellfie('validate', file, '--format', 'sarif')[1], symbolize_names: true)
+        expect(sarif[:runs][0][:results]).to match(
+          [{ level: 'error', message: { text: /\AUnknown window/ },
+             locations: [{ physicalLocation: { artifactLocation: { uri: path }, region: { startLine: 3, startColumn: 3 } } }] }]
+        )
+      end
     end
 
     it 'names the included file with a YAML syntax error' do

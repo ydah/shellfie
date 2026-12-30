@@ -181,10 +181,20 @@ module Shellfie
         end
       end
 
+      # Errors in included files have the location in those files.
+      def error_details(result)
+        message = result[:error].message
+        file, line, column, text = message.match(/\A(.+?):(\d+):(\d+): (.*)\z/m)&.captures
+        return { path: result[:path], message: message }.compact unless file && File.file?(file)
+
+        path = File.identical?(file, result[:path]) ? result[:path] : file.delete_prefix("#{Dir.pwd}/")
+        { path: path, line: line.to_i, column: column.to_i, message: text }
+      end
+
       def json_validation_report(results)
         files = results.map do |result|
           { valid: !result[:error], path: result[:path], details: result[:details],
-            errors: [result[:error]].compact.map { |error| { message: error.message } } }
+            errors: result[:error] ? [error_details(result).merge(message: result[:error].message)] : [] }
         end
         report = files.one? ? files.first : { valid: files.all? { |file| file[:valid] }, files: files }
         JSON.pretty_generate({ version: 1 }.merge(report))
@@ -192,8 +202,10 @@ module Shellfie
 
       def sarif_validation_report(results)
         failures = results.select { |result| result[:error] }.map do |result|
-          location = { physicalLocation: { artifactLocation: { uri: result[:path] } } } if result[:path]
-          { level: 'error', message: { text: result[:error].message }, locations: [location].compact }
+          details = error_details(result)
+          region = { startLine: details[:line], startColumn: details[:column] } if details[:line]
+          location = { physicalLocation: { artifactLocation: { uri: details[:path] }, region: region }.compact } if details[:path]
+          { level: 'error', message: { text: details[:message] }, locations: [location].compact }
         end
         JSON.pretty_generate(
           version: '2.1.0', '$schema': 'https://json.schemastore.org/sarif-2.1.0.json',
