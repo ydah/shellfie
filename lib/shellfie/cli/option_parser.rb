@@ -90,12 +90,16 @@ module Shellfie
           when 'watch' then watch_parser(options)
           when 'validate' then validate_parser(options)
           when 'inspect' then inspect_parser(options)
+          when 'schema' then ::OptionParser.new('Usage: shellfie schema [1|2]')
+          when 'completion' then ::OptionParser.new('Usage: shellfie completion bash|zsh|fish|powershell')
+          when 'init' then ::OptionParser.new('Usage: shellfie init > CONFIG.yml')
+          when 'themes', 'doctor', 'version' then ::OptionParser.new("Usage: shellfie #{command}")
           end
         end
 
         def new_parser(options)
           options.template = 'static'
-          ::OptionParser.new do |opts|
+          ::OptionParser.new('Usage: shellfie new CONFIG.yml [options]') do |opts|
             opts.on('--template NAME', 'static, animation, run, tui, ci, or theme-gallery') do |name|
               options.template = name
             end
@@ -104,7 +108,7 @@ module Shellfie
         end
 
         def format_parser(options)
-          ::OptionParser.new do |opts|
+          ::OptionParser.new('Usage: shellfie format CONFIG.yml [options]') do |opts|
             opts.on('--check', 'Exit unsuccessfully if formatting differs') { options.check = true }
             opts.on('--force', 'Format even if comments are removed') { options.force = true }
           end
@@ -112,7 +116,7 @@ module Shellfie
 
         def compile_parser(options)
           options.format = 'json'
-          ::OptionParser.new do |opts|
+          ::OptionParser.new('Usage: shellfie compile CONFIG.yml [options]') do |opts|
             opts.on('--format FORMAT', 'json or yaml') { |value| options.format = value }
           end
         end
@@ -127,13 +131,13 @@ module Shellfie
 
         def validate_parser(options)
           options.format = 'text'
-          ::OptionParser.new do |opts|
+          ::OptionParser.new('Usage: shellfie validate CONFIG.yml [options]') do |opts|
             opts.on('--format FORMAT', 'text, json, sarif, or junit') { |value| options.format = value }
           end
         end
 
         def inspect_parser(options)
-          ::OptionParser.new do |opts|
+          ::OptionParser.new('Usage: shellfie inspect CONFIG.yml [options]') do |opts|
             opts.on('--json', 'Print machine-readable JSON') { options.json = true }
           end
         end

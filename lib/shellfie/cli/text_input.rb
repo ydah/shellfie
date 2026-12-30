@@ -129,7 +129,7 @@ module Shellfie
       # Returns where the lines of the whole output are after `crop`, which puts one line in place of the omitted ones.
       def visible_numbers(ranges, total, head, tail)
         missing = ranges.map(&:end).max
-        raise ConfigError, "Line #{missing} cannot be highlighted because the output has #{total} lines" if missing > total
+        raise ConfigError, "Line #{missing} cannot be highlighted because the output has #{total} line#{'s' if total > 1}" if missing > total
 
         omitted = omitted_count(total, head, tail)
         ranges.flat_map(&:to_a).filter_map do |number|

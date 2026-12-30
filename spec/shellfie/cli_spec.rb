@@ -23,6 +23,13 @@ RSpec.describe Shellfie::CLI do
       end
     end
 
+    it 'shows the usage of commands without appearance options' do
+      %w[new format compile schema completion init themes validate inspect doctor version].each do |command|
+        expect { expect { described_class.new([command, '--help']).run }.to raise_error(SystemExit) { |error| expect(error.status).to eq(0) } }
+          .to output(/\AUsage: shellfie #{command}\b.*--help/m).to_stdout
+      end
+    end
+
     it 'shows help with --help' do
       cli = described_class.new(['help'])
       expect { cli.run }.to output(/Usage:/).to_stdout

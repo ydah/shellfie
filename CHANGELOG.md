@@ -95,6 +95,8 @@
 - Render again when a file changes while `watch` is rendering.
 - Report an error when a `run` or `record` output is an existing directory, instead of reporting success.
 - Report unknown `validate --format` values without a backtrace.
+- Show the usage of `init`, `themes`, `doctor`, `schema`, `completion`, and `version` with `--help` instead of running them.
+- List the formats that can be used when an output format is not supported.
 - Fix a possible deadlock on Ruby 3.0 when several threads start rendering, as `generate --jobs` does.
 - Keep fractions of a millisecond when `animation.playback_speed` is a whole number.
 

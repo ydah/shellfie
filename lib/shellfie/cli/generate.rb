@@ -345,8 +345,12 @@ module Shellfie
         end
 
         mode = animate ? 'animated' : 'static'
-        hint = '; add --animate' if !animate && ANIMATED_FORMATS.include?(format)
-        raise ConfigError, "#{mode} output does not support .#{format}#{hint}"
+        hint = if !animate && ANIMATED_FORMATS.include?(format)
+                 'add --animate'
+               else
+                 "use #{((animate ? ANIMATED_FORMATS + VECTOR_FORMATS : STATIC_FORMATS) + SEMANTIC_FORMATS).join(', ')}"
+               end
+        raise ConfigError, "#{mode} output does not support .#{format}; #{hint}"
       end
 
       def ensure_output_writable(path, options)
