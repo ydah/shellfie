@@ -59,46 +59,24 @@ RSpec.describe Shellfie::Animation::FFmpegEncoder do
     expect(concat).to include('duration 0.5')
   end
 
-  it 'encodes APNG as decodable 8-bit frames at the requested rate' do
-    status = instance_double(Process::Status, success?: true)
-    allow(Open3).to receive(:capture3).and_return(['', '', status])
-
-    described_class.encode(
-      [{ path: '/tmp/frame.png', delay: 750 }],
-      '/tmp/out.apng',
-      format: 'apng',
-      command: 'ffmpeg',
-      framerate: 30,
-      playback_speed: 1.5,
-      loop: true
-    )
-
-    expect(Open3).to have_received(:capture3).with(
-      'ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', anything,
-      '-vf', 'fps=30,format=rgba', '-fps_mode', 'cfr', '-t', '0.5',
-      '-plays', '0', '-f', 'apng', '/tmp/out.apng'
-    )
-  end
-
-  it 'duplicates the APNG tail so concat honors its duration' do
-    status = instance_double(Process::Status, success?: true)
-    concat = nil
-    allow(Open3).to receive(:capture3) do |*args|
-      concat = File.read(args[args.index('-i') + 1])
-      ['', '', status]
+  it 'writes every APNG frame once with its own delay' do
+    begin
+      Shellfie::DependencyChecker.ensure_ffmpeg
+      Shellfie::DependencyChecker.ensure_imagemagick
+    rescue Shellfie::DependencyError => e
+      skip e.message
     end
 
-    described_class.encode(
-      [{ path: '/tmp/frame.png', delay: 750 }],
-      '/tmp/out.apng',
-      format: 'apng',
-      command: 'ffmpeg',
-      framerate: 30,
-      playback_speed: 1.0,
-      loop: true
-    )
-
-    expect(concat.scan(/^file /).size).to eq(2)
+    images = { 'red' => 100, 'blue' => 150_000, "it's" => 1, 'last' => 1_071 }.map.with_index do |(name, delay), index|
+      MiniMagick.convert { |convert| convert.merge!(['-size', '8x6', "xc:rgb(#{index * 60},0,200)", '-depth', '8', "#{name}.pam"]) }
+      { path: File.expand_path("#{name}.pam"), delay: delay }
+    end
+    described_class.encode(images, 'out.apng', format: 'apng', command: Shellfie::DependencyChecker.ffmpeg_path,
+                                               framerate: 50, playback_speed: 1.5, loop: true)
+    chunks = File.binread('out.apng')
+    delays = chunks.scan(/fcTL.{20}(.{4})/mn).map { |(delay)| delay.unpack('n2').then { |numerator, denominator| (numerator * 1_000.0 / denominator).round } }
+    expect(chunks[24, 2].bytes).to eq([8, 6])
+    expect(delays).to match([67, 100_000, 13, 714])
   end
 
   it 'passes APNG loop count and prediction settings as argv' do
@@ -113,8 +91,8 @@ RSpec.describe Shellfie::Animation::FFmpegEncoder do
 
     expect(Open3).to have_received(:capture3).with(
       'ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', anything,
-      '-vf', 'fps=30,format=rgba', '-fps_mode', 'cfr', '-t', '0.1',
-      '-plays', '3', '-pred', 'mixed', '-f', 'apng', '/tmp/out.apng'
+      '-fps_mode', 'passthrough', '-enc_time_base', '1:1000', '-vf', 'format=rgba',
+      '-plays', '3', '-pred', 'mixed', '-final_delay', '0.1', '-f', 'apng', '/tmp/out.apng'
     )
   end
 
