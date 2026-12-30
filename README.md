@@ -300,7 +300,7 @@ Use `--manifest manifest.json` during generation to record configuration and out
 | --- | --- |
 | `theme` | `macos`, `ubuntu`, `windows`, or `custom` |
 | `window_theme` | Window chrome to use with a custom theme |
-| `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, `catppuccin_mocha`, `nord`, `gruvbox_dark`, `tokyo_night`, `solarized_light`, or `github_light` |
+| `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, `catppuccin_mocha`, `nord`, `gruvbox_dark`, `tokyo_night`, `rose_pine`, `solarized_light`, `github_light`, `catppuccin_latte`, or `gruvbox_light` |
 | `colors` | Individual color overrides |
 | `window` | Width, height, padding, margin, `background_gradient`, wrapping, clipping, scrolling, and terminal policies |
 | `font` | Family, fallback families, size, and line height |

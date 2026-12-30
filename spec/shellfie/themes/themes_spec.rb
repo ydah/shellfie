@@ -88,6 +88,10 @@ RSpec.describe Shellfie::Themes do
     it 'lists registered themes and color schemes' do
       expect(described_class.available_themes).to include('macos', 'ubuntu', 'windows', 'custom')
       expect(described_class.available_color_schemes).to include('dracula')
+      described_class::COLOR_SCHEMES.each do |name, colors|
+        expect(colors.keys).to include(:background, :foreground, *Shellfie::Terminal::ANSIColors.standard_colors), name
+        expect(colors.values).to all(match(/\A#\h{6}\z/)), name
+      end
       schema = JSON.parse(File.read(File.expand_path('../../../schema/shellfie-v1.schema.json', __dir__)))
       expect(schema.dig('properties', 'color_scheme', 'enum').compact).to match_array(described_class.available_color_schemes)
     end
