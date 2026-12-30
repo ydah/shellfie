@@ -23,6 +23,21 @@ module Shellfie
       def pixels(path, bytes)
         File.binread(path, bytes, File.size(path) - bytes)
       end
+
+      def rgba_header(width, height)
+        "P7\nWIDTH #{width}\nHEIGHT #{height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+      end
+
+      # Puts the pixels of RGBA files one after another in rows, and repeats the last pixel to fill the last row.
+      def pack(paths, output, width)
+        counts = paths.map { |path| size(path).inject(:*) }
+        height = (counts.sum / width.to_f).ceil
+        File.open(output, 'wb') do |file|
+          file << rgba_header(width, height)
+          paths.zip(counts) { |path, count| IO.copy_stream(path, file, count * 4, File.size(path) - (count * 4)) }
+          file << (pixels(paths.last, 4) * ((width * height) - counts.sum))
+        end
+      end
     end
   end
 end

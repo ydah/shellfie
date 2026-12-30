@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'tempfile'
+require_relative 'frame_file'
 require_relative '../rendering/image_magick_command_builder'
 
 module Shellfie
@@ -53,9 +54,11 @@ module Shellfie
         return nil if images.empty?
 
         path = palette_path
+        packed, others = Array(regions).partition { |region| region.last.end_with?('.pam') && FrameFile.rgba?(region.last) }
         @command_builder.convert do |convert|
           sampled_images(images, regions).each { |image| convert << image[:path] }
-          regions&.each { |region| @command_builder.region_image(convert, region, canvas: regions.first) }
+          convert << pack(packed.map(&:last), regions.first.first) if packed.any?
+          others.each { |region| @command_builder.region_image(convert, region, canvas: regions.first) }
           @command_builder.binary_alpha(convert)
           convert << '+repage'
           convert.append
@@ -67,6 +70,12 @@ module Shellfie
           @command_builder.output(convert, path, format: 'png')
         end
         path
+      end
+
+      # Appending small images one by one would pad each of them to the width of a frame.
+      def pack(paths, frame_width)
+        width = [frame_width, Math.sqrt(paths.sum { |path| FrameFile.size(path).inject(:*) }).ceil].max
+        palette_path('.pam').tap { |path| FrameFile.pack(paths, path, width) }
       end
 
       # Changed regions hold every color; whole frames keep the weight of colors that stay on screen.
@@ -92,8 +101,8 @@ module Shellfie
         path
       end
 
-      def palette_path
-        file = Tempfile.new(['shellfie-palette', '.png'])
+      def palette_path(extension = '.png')
+        file = Tempfile.new(['shellfie-palette', extension])
         @temporary_files << file
         file.close
         file.path

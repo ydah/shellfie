@@ -32,6 +32,7 @@
 - Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
 - Store only the changed part of each GIF frame, and read each frame once, which makes long GIFs several times faster to build and smaller.
 - Merge fewer similar colors in GIFs, which makes them closer to the frames and often smaller.
+- Choose GIF colors several times faster when the output scrolls.
 - Encode WebM on several cores, which takes less than half the time at the same size and quality.
 - Measure emoji by emoji presentation and supplementary ideographs as two cells; the width table version is now 2.
 - Widen session windows to fit every terminal column unless `render.window.width` is set.

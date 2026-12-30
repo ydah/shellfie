@@ -57,7 +57,7 @@ module Shellfie
 
           rows = Array.new(height) { |row| pixels.byteslice((((y + row) * frame_width) + x) * 4, width * 4) }
           File.join(File.dirname(path), format('region_%04d.pam', index)).tap do |file|
-            File.binwrite(file, "P7\nWIDTH #{width}\nHEIGHT #{height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n#{rows.join}")
+            File.binwrite(file, FrameFile.rgba_header(width, height) + rows.join)
           end
         end
 
