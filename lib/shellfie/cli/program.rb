@@ -20,6 +20,10 @@ module Shellfie
       ENVIRONMENT = { 'TERM' => 'xterm-256color', 'COLORTERM' => 'truecolor', 'PAGER' => 'cat', 'GIT_PAGER' => 'cat',
                       'COLUMNS' => nil, 'LINES' => nil, 'NO_COLOR' => nil }.freeze
 
+      # Shells do not change `=`, `%`, and `~` inside of a word, such as --color=always and HEAD~2.
+      PLAIN_ARGUMENT = %r{\A[[[:word:]].,:+/@%-](?:[[[:word:]].,:+/@%=-]|(?<=[[:word:]])~)*\z}
+      private_constant :PLAIN_ARGUMENT
+
       module_function
 
       # A single argument is a shell command line; several are a program and its arguments.
@@ -27,8 +31,9 @@ module Shellfie
         return program.first if program.size == 1
 
         program.map do |argument|
-          escaped = Shellwords.escape(argument)
-          escaped == argument || argument.empty? || argument.include?("'") ? escaped : "'#{argument}'"
+          next argument if argument.match?(PLAIN_ARGUMENT)
+
+          argument.empty? || argument.include?("'") ? Shellwords.escape(argument) : "'#{argument}'"
         end.join(' ')
       end
 

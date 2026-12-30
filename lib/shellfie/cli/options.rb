@@ -15,6 +15,7 @@ module Shellfie
       :head,
       :tail,
       :highlight,
+      :line_numbers,
       :columns,
       :rows,
       :title,

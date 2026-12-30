@@ -243,6 +243,7 @@ module Shellfie
           opts.on('--highlight LINES', "Highlight lines of the output of #{source}, such as 3,5-7") do |value|
             options.highlight = parse_line_ranges(value)
           end
+          opts.on('--line-numbers', "Number the lines of the output of #{source}") { options.line_numbers = true }
         end
 
         def appearance_options(opts, options)

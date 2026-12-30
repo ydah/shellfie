@@ -33,14 +33,17 @@ module Shellfie
         "(max #{limit} bytes)#{'; shorten the output with --head or --tail' if limit < MAX_CROPPED_BYTES}"
       end
 
-      def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, command: nil, theme: nil,
-                 font: {}, animate: false)
+      def config(text, columns: MAX_COLUMNS, head: nil, tail: nil, highlight: nil, line_numbers: false,
+                 command: nil, theme: nil, font: {}, animate: false)
         raise ConfigError, '--highlight requires a still image' if highlight && animate
+        raise ConfigError, '--line-numbers requires a still image' if line_numbers && animate
 
         content = redraw(text.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF"), columns).sub(/(?:\r?\n)+\z/, '')
         total = content.count("\n") + 1
         content = crop(content, head.to_i, tail.to_i) if head || tail
         raise ConfigError, 'There is no text to render' if content.empty? && command.nil?
+
+        content = number_lines(content, head.to_i, omitted_count(total, head, tail)) if line_numbers && !content.empty?
 
         lines = []
         lines << Line.new(prompt: PROMPT, command: command) if command
@@ -104,12 +107,31 @@ module Shellfie
         [*lines.first(head), "\e[0;2m... #{omitted} #{noun} omitted ...\e[0m", *last].join("\n")
       end
 
+      def omitted_count(total, head, tail)
+        head || tail ? [total - head.to_i - tail.to_i, 0].max : 0
+      end
+
+      # Applies tabs and carriage returns first, because they count from the start of the line without its number.
+      def number_lines(content, head, omitted)
+        styles = ''
+        rows = content.split("\n", -1)
+        digits = (rows.size + omitted).to_s.size
+        rows.map.with_index(1) do |text, row|
+          next text if omitted.positive? && row == head + 1
+
+          number = omitted.positive? && row > head ? row + omitted - 1 : row
+          line = "\e[0;2m#{number.to_s.rjust(digits)}\e[0m  #{styles}#{Terminal::ANSINormalization.normalize(text)}"
+          styles = last_styles(styles + text)
+          line
+        end.join("\n")
+      end
+
       # Returns where the lines of the whole output are after `crop`, which puts one line in place of the omitted ones.
       def visible_numbers(ranges, total, head, tail)
         missing = ranges.map(&:end).max
         raise ConfigError, "Line #{missing} cannot be highlighted because the output has #{total} lines" if missing > total
 
-        omitted = head || tail ? [total - head.to_i - tail.to_i, 0].max : 0
+        omitted = omitted_count(total, head, tail)
         ranges.flat_map(&:to_a).filter_map do |number|
           next number if omitted.zero? || number <= head.to_i
 
@@ -154,7 +176,8 @@ module Shellfie
         width = (columns * font[:size] * 0.6).ceil + 1 + (Config::DEFAULTS[:window][:padding] * 2)
         Config.new(**values, window: { width: [width, MIN_WIDTH].max, overflow: 'wrap' })
       end
-      private_class_method :appearance, :read, :redraw, :crop, :visible_numbers, :highlight_lines, :last_styles, :type_command, :fit, :build
+      private_class_method :appearance, :read, :redraw, :crop, :omitted_count, :number_lines, :visible_numbers,
+                           :highlight_lines, :last_styles, :type_command, :fit, :build
     end
   end
 end

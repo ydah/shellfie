@@ -355,6 +355,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--command TEXT` | Show a command above the output of `--text` |
 | `--head N`, `--tail N` | Keep only the first or last lines of the output of `--text` or `run --` |
 | `--highlight LINES` | Highlight lines of the output of `--text` or `run --`, such as `3,5-7` |
+| `--line-numbers` | Number the lines of the output of `--text` or `run --` |
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |

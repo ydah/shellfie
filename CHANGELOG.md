@@ -8,6 +8,7 @@
 - Add `shellfie run -o PATH -- COMMAND`, which runs a command in a terminal and renders its output in color. Animations play the output with its original timing, `--idle-time-limit` shortens long waits, and `--columns` and `--rows` set the size of the terminal.
 - Add `--head` and `--tail` to `generate --text` and `run --` to shorten long output of up to 32 MB.
 - Add `--highlight` to `generate --text` and `run --` to mark lines of the output.
+- Add `--line-numbers` to `generate --text` and `run --`.
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title`, `--font`, and `--font-size` to `generate`, `run`, `record`, and `replay`.
 - Add `--margin` and `--background` to the same commands to put a color or gradient behind the window.
@@ -33,6 +34,7 @@
 - Store only the changed part of each GIF frame, and read each frame once, which makes long GIFs several times faster to build and smaller.
 - Merge fewer similar colors in GIFs, which makes them closer to the frames and often smaller.
 - Choose GIF colors several times faster when the output scrolls.
+- Show arguments such as `--color=always` without quotes in the command of `run --`.
 - Encode lossless animated WebP with less effort by default, which is faster and makes files slightly larger. Set `animation.webp_method: 4` for the earlier behavior.
 - Encode WebM on several cores, which takes less than half the time at the same size and quality.
 - Measure emoji by emoji presentation and supplementary ideographs as two cells; the width table version is now 2.

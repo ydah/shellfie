@@ -12,7 +12,7 @@ module Shellfie
       private
 
       def run_session(options)
-        option = %i[head tail highlight columns rows idle_time_limit].find { |name| options[name] }
+        option = %i[head tail highlight line_numbers columns rows idle_time_limit].find { |name| options[name] }
         raise ConfigError, "--#{option.to_s.tr('_', '-')} requires a command after --" if option
 
         capture_live_session(options, recording: false)
@@ -28,8 +28,9 @@ module Shellfie
         preflight_render_dependencies(resolved.map { |_path, format, _output| format })
         raise DependencyError, 'Live sessions are not supported on native Windows' if Gem.win_platform?
 
-        if options.highlight && resolved.any? { |_path, _format, output| output[:animate] }
-          raise ConfigError, '--highlight requires a still image'
+        still_only = %i[highlight line_numbers].find { |name| options[name] }
+        if still_only && resolved.any? { |_path, format, output| output[:animate] || %w[asciicast cast].include?(format) }
+          raise ConfigError, "--#{still_only.to_s.tr('_', '-')} requires a still image"
         end
 
         apply_overrides(Config.new, options)
@@ -52,7 +53,8 @@ module Shellfie
         else
           config = TextInput.config(events.map { |event| event[:text] }.join,
                                     columns: size[:columns], head: options.head, tail: options.tail, highlight: options.highlight,
-                                    command: command, theme: options.theme, font: font_overrides(options), animate: animate)
+                                    line_numbers: options.line_numbers, command: command, theme: options.theme,
+                                    font: font_overrides(options), animate: animate)
         end
         write_rendered_output(apply_overrides(config, options), path, animate: animate, format: format, options: options)
       end

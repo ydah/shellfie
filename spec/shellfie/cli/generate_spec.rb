@@ -64,6 +64,9 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --command ls] => [1, '--command requires --text'],
       %w[ok.yml -o new.svg --tail 2] => [1, '--head and --tail require --text'],
       %w[ok.yml -o new.svg --highlight 2] => [1, '--highlight requires --text'],
+      %w[ok.yml -o new.svg --line-numbers] => [1, '--line-numbers requires --text'],
+      %w[ok.yml -o new.gif --text --animate --line-numbers] => [1, '--line-numbers requires a still image'],
+      %w[ok.yml -o new.svg --transparent --background fff] => [1, '--transparent cannot be combined with --background'],
       %w[ok.yml -o new.svg --text --highlight 3-2] => [2, 'highlight must be line numbers, such as 3,5-7'],
       %w[ok.yml -o new.svg --text --highlight 1,] => [2, 'highlight must be line numbers, such as 3,5-7'],
       %w[ok.yml -o new.svg --text --highlight 0] => [2, 'highlight must be line numbers, such as 3,5-7'],
@@ -211,6 +214,19 @@ RSpec.describe Shellfie::CLI do
         expect(marked.call('--highlight', '1,3-4').map { |_words, color| color == red }).to eq([false, true, true])
         expect(marked.call('--highlight', '1,2,4', '--head', '1', '--tail', '2', '--command', 'x').map(&:first)).to eq(%w[one four])
         expect(text("1\n2\n3", '--highlight', '2')).to eq("1\n2\n3\n")
+      end
+
+      it 'numbers the lines of the whole output without moving their text' do
+        expect(text("a\tb\n10%\r20%\n\nd\n", '--line-numbers', '--command', 'x')).to eq("$ x\n1  a       b\n2  20%\n3  \n4  d\n")
+        numbers = (1..12).map { |number| "line #{number}\n" }.join
+        expect(text(numbers, '--line-numbers', '--head', '1', '--tail', '2'))
+          .to eq(" 1  line 1\n... 9 lines omitted ...\n11  line 11\n12  line 12\n")
+        expect(text(numbers, '--line-numbers', '--tail', '1')).to eq("... 11 lines omitted ...\n12  line 12\n")
+
+        svg = text("\e[31mred\nstill red", '--line-numbers', '--highlight', '2', format: 'svg')
+        colors = svg.scan(/<text ([^>]*)>([^<]*)</).to_h { |attributes, words| [words.strip, attributes[/fill="([^"]*)"/, 1]] }
+        expect(colors['still red']).to eq(colors['red'])
+        expect(colors['2']).not_to eq(colors['red'])
       end
 
       it 'keeps the first and last lines and their colors' do

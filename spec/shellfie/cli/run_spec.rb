@@ -72,6 +72,7 @@ RSpec.describe Shellfie::CLI do
       [5, 'Refusing to replace a non-Shellfie directory'],
     [%w[run session.yml --force], { outputs: [{ path: 'full', format: 'svg' }] }] => [5, 'Output path is a directory'],
     [%w[record session.yml --cassette full --force], {}] => [5, 'Output path is a directory'],
+    [%w[run -o a.cast --line-numbers -- false], {}] => [1, '--line-numbers requires a still image'],
     [%w[run ls -o a.svg], {}] => [2, 'Session file not found: ls; to run a command, use shellfie run -o PATH -- ls'],
     [%w[run session.yml -o a.jpg], {}] => [2, 'format must be one of'],
     [%w[run session.yml -o a.svg --color-scheme nope], {}] => [2, 'Invalid color_scheme'],
@@ -171,8 +172,8 @@ RSpec.describe Shellfie::CLI do
       script = 'test -t 1 && printf "\033[31mred\033[0m\n"; test -t 0 || echo "$TERM $1"'
       expect(shellfie('run', '-o', 'out.svg', '--title', 'My title', '--quiet', '--', 'sh', '-c', script, 'sh', 'a b')).to eq([0, '', ''])
       expect(File.read('out.svg')).to include('My title', '>red<', 'xterm-256color a b')
-      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo', 'a b', '', "it's", '--quiet'))
-        .to eq([0, "$ echo 'a b' '' it\\'s --quiet\na b  it's --quiet\n", ''])
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--', 'echo', 'a b', '', "it's", '--quiet', '--a=b', 'HEAD~2', '~x', '日本'))
+        .to eq([0, "$ echo 'a b' '' it\\'s --quiet --a=b HEAD~2 '~x' 日本\na b  it's --quiet --a=b HEAD~2 ~x 日本\n".b, ''])
     end
 
     it 'runs the command once for several outputs' do

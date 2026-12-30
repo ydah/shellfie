@@ -46,6 +46,7 @@ module Shellfie
         raise ConfigError, '--command requires --text' if options.command && !options.text
         raise ConfigError, '--head and --tail require --text' if (options.head || options.tail) && !options.text
         raise ConfigError, '--highlight requires --text' if options.highlight && !options.text
+        raise ConfigError, '--line-numbers requires --text' if options.line_numbers && !options.text
         raise ConfigError, 'Output is required when reading stdin' if !options.output && input_files.include?('-')
         if to_stdout && input_files.size > 1
           raise ConfigError,
@@ -87,7 +88,7 @@ module Shellfie
 
         TextInput.parse(input_file, command: options.command, theme: options.theme, animate: options.animate,
                                     head: options.head, tail: options.tail, highlight: options.highlight,
-                                    font: font_overrides(options))
+                                    line_numbers: options.line_numbers, font: font_overrides(options))
       end
 
       def read_configuration(input_file)
@@ -310,6 +311,8 @@ module Shellfie
       end
 
       def build_window_overrides(options)
+        raise ConfigError, '--transparent cannot be combined with --background' if options.transparent && options.background
+
         (options.preset ? ASPECT_PRESETS.fetch(options.preset).merge(exact_size: true) : {}).tap do |overrides|
           overrides[:width] = options.width if options.width
           overrides[:margin] = options.margin if options.margin
