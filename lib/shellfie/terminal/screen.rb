@@ -66,18 +66,24 @@ module Shellfie
 
       def reset
         @row = @column = 0
+        @primary_state = nil
+        @last_grapheme = nil
+        @tab_stops = (0...@columns).step(@tab_width).to_a
+        reset_modes
+        @cells = blank_rows
+      end
+
+      def reset_modes
         @scroll_top = 0
         @scroll_bottom = @rows - 1
-        @primary_state = nil
         @wrap_pending = false
         @autowrap = true
         @insert = false
-        @last_grapheme = nil
+        @origin = false
         @charsets = { '(' => 'B', ')' => 'B' }
         @active_charset = '('
         use_parser(ANSIParser.new)
-        @saved_cursor = cursor_state
-        @cells = blank_rows
+        @saved_cursor = [0, 0, *cursor_state.drop(2)]
       end
 
       def use_parser(parser)
@@ -91,12 +97,12 @@ module Shellfie
       end
 
       def cursor_state
-        [@row, @column, @ansi_parser.dup, @charsets.dup, @active_charset]
+        [@row, @column, @ansi_parser.dup, @charsets.dup, @active_charset, @origin]
       end
 
       def restore_cursor
         @wrap_pending = false
-        @row, @column, parser, charsets, @active_charset = @saved_cursor
+        @row, @column, parser, charsets, @active_charset, @origin = @saved_cursor
         @charsets = charsets.dup
         use_parser(parser.dup)
       end
@@ -135,6 +141,7 @@ module Shellfie
         return apply_control_or_text(token) unless match
 
         _all, prefix, params, intermediates, command = match.to_a
+        return reset_modes if token == "\e[!p"
         return unless intermediates.empty? && ['', '?'].include?(prefix)
 
         if command == 'm'
@@ -160,7 +167,7 @@ module Shellfie
         when "\b" then @column = [@column - 1, 0].max
                        @wrap_pending = false
         when "\t"
-          @column = [@column + @tab_width - (@column % @tab_width), @columns - 1].min
+          move_cursor('I', 1)
           @wrap_pending = false
         when "\x0e" then @active_charset = ')'
         when "\x0f" then @active_charset = '('
@@ -171,6 +178,7 @@ module Shellfie
         when "\eD" then newline(reset_column: false)
         when "\eE" then newline
         when "\eM" then reverse_index
+        when "\eH" then @tab_stops = (@tab_stops | [@column]).sort
         when /\A[\x00-\x1f\x7f]/ then nil
         else write(token)
         end
@@ -198,6 +206,7 @@ module Shellfie
         when 'T' then scroll_down(amount) if values.size <= 1
         when 'b' then repeat_last_grapheme(amount)
         when 'h', 'l' then @insert = command == 'h' if values.include?(4)
+        when 'g' then clear_tab_stops(values.first || 0)
         when 's' then @saved_cursor = cursor_state
         when 'u' then restore_cursor
         when 'r' then update_scroll_region(values)
@@ -207,9 +216,18 @@ module Shellfie
       def change_private_mode(command, values)
         enabled = command == 'h'
         @autowrap = enabled if values.include?(7)
+        if values.include?(6)
+          @origin = enabled
+          position([])
+        end
         return if (values & [47, 1047, 1049]).empty?
 
         enabled ? enter_alternate_screen : leave_alternate_screen
+      end
+
+      def clear_tab_stops(mode)
+        @tab_stops = [] if mode == 3
+        @tab_stops -= [@column] if mode.zero?
       end
 
       def repeat_last_grapheme(amount)
@@ -227,9 +245,9 @@ module Shellfie
         when 'F' then @row = [@row - amount, 0].max
                       @column = 0
         when 'G', '`' then @column = [amount - 1, @columns - 1].min
-        when 'I' then @column = [((@column / @tab_width) + amount) * @tab_width, @columns - 1].min
-        when 'Z' then @column = [((@column.to_f / @tab_width).ceil - amount) * @tab_width, 0].max
-        when 'd' then @row = [amount - 1, @rows - 1].min
+        when 'I' then @column = @tab_stops.select { |stop| stop > @column }[amount - 1] || (@columns - 1)
+        when 'Z' then @column = @tab_stops.select { |stop| stop < @column }[-amount] || 0
+        when 'd' then @row = absolute_row(amount)
         end
       end
 
@@ -354,8 +372,7 @@ module Shellfie
 
         @scroll_top = top
         @scroll_bottom = bottom
-        @row = 0
-        @column = 0
+        position([])
       end
 
       def enter_alternate_screen
@@ -377,8 +394,15 @@ module Shellfie
       end
 
       def position(values)
-        @row = [[(values[0].to_i.nonzero? || 1) - 1, 0].max, @rows - 1].min
+        @wrap_pending = false
+        @row = absolute_row(values[0].to_i)
         @column = [[(values[1].to_i.nonzero? || 1) - 1, 0].max, @columns - 1].min
+      end
+
+      # In origin mode, rows count from the top of the scroll region and stay inside it.
+      def absolute_row(number)
+        top, bottom = @origin ? [@scroll_top, @scroll_bottom] : [0, @rows - 1]
+        (top + [number, 1].max - 1).clamp(top, bottom)
       end
 
       def erase_display(mode)

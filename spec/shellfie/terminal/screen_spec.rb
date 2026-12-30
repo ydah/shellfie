@@ -271,6 +271,26 @@ RSpec.describe Shellfie::Terminal::Screen do
     expect(screen.to_s).to eq('        b       a')
   end
 
+  it 'sets and clears tab stops' do
+    set = "\e[3g\eH    \eH    \eH\r"
+    { "#{set}a\tb\tc\td" => 'a   b   c     d', "#{set}\e[5G\e[g\ra\tb" => 'a       b', "#{set}\e[Ia\e[12G\e[2Zb" => '    b',
+      "#{set}\eca\tb" => 'a       b' }.each do |input, line|
+      expect(described_class.new(columns: 15, rows: 1).feed(input).to_s).to eq(line), input.inspect
+    end
+  end
+
+  it 'counts rows from the top of the scroll region in origin mode' do
+    screen = described_class.new(columns: 4, rows: 5).feed("\e[2;4r\e[?6ha\e[2;1Hb\e[9;1Hc\e[1dd\e7\e[?6l\e[1;1He\e8f")
+    expect(screen.lines).to eq(%w[e adf b c])
+    expect(screen.feed("\e[1;1Hg").lines[1]).to eq('gdf')
+  end
+
+  it 'keeps the text and the cursor on a soft reset' do
+    screen = described_class.new(columns: 6, rows: 3).feed("\e[31mab\e[4h\e(0\e[?7l\e[2;3r\e[1;3H\e[!pq")
+    expect(screen.render_lines).to eq(["\e[31mab\e[0mq"])
+    expect(screen.feed("\e[3;1Hx\ny").lines).to eq(['', 'x', ' y'])
+  end
+
   it 'overwrites the last column while autowrap is disabled' do
     screen = described_class.new(columns: 5, rows: 2)
 

@@ -14,8 +14,8 @@ module Shellfie
       # Only a few lines of long logs are drawn with --head or --tail, so reading them is the only cost.
       MAX_CROPPED_BYTES = 32 * 1_048_576
       # Sequences that move the cursor to another line, erase other lines, insert, erase, or repeat characters,
-      # move by tabs, or switch to line drawing characters.
-      SCREEN_CONTROL = /\e(?:\[\??[\d;]*[@ABEFHIJLMSTXZ`bdfhrsu]|[78DEMc]|[()]0)/
+      # move by tabs, set tab stops, or switch to line drawing characters.
+      SCREEN_CONTROL = /\e(?:\[\??[\d;]*[@ABEFHIJLMSTXZ`bdfghrsu]|\[!p|[78DEHMc]|[()]0)/
       STYLE = /\e\[[\d;:]*m/
       private_constant :MAX_COLUMNS, :MIN_WIDTH, :MAX_ROWS, :MAX_CROPPED_BYTES, :SCREEN_CONTROL, :STYLE
 
