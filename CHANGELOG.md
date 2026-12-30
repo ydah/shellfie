@@ -36,6 +36,8 @@
 - Merge fewer similar colors in GIFs, which makes them closer to the frames and often smaller.
 - Choose GIF colors several times faster when the output scrolls.
 - Show arguments such as `--color=always` without quotes in the command of `run --`.
+- Write PNG files with 8 instead of 16 bits per color, which makes them two to six times smaller and looks the same.
+- Draw tables and progress bars with fewer shapes, which is faster and makes SVG files smaller.
 - Encode lossless animated WebP with less effort by default, which is faster and makes files slightly larger. Set `animation.webp_method: 4` for the earlier behavior.
 - Encode WebM on several cores, which takes less than half the time at the same size and quality.
 - Measure emoji by emoji presentation and supplementary ideographs as two cells; the width table version is now 2.

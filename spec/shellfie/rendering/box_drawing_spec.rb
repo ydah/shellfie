@@ -61,6 +61,13 @@ RSpec.describe Shellfie::Rendering::BoxDrawing do
     expect(draw("\u2800")).to eq(['.........'] * 11)
   end
 
+  it 'joins the lines of neighbouring cells but keeps gaps and shades apart' do
+    cells = ->(text) { text.chars.each_with_index.map { |char, index| { text: char, x: index * 8, y: 0, width: 8, height: 16 } } }
+    expect(described_class.fills(cells.call('───'), 1)).to eq(nil => [[0, 7, 24, 1]])
+    expect(described_class.fills(cells.call('│█ █'), 1)).to eq(nil => [[3, 0, 1, 16], [8, 0, 8, 16], [24, 0, 8, 16]])
+    expect(described_class.fills(cells.call('░░▒'), 1)).to eq(0.25 => [[0, 0, 16, 16]], 0.5 => [[16, 0, 8, 16]])
+  end
+
   it 'draws diagonals from corner to corner' do
     cell = { text: '╳', x: 10, y: 20, width: 8, height: 16 }
     expect(described_class.strokes([cell], 1)).to eq(['M 9.5,35.5 L 17.5,19.5 M 9.5,19.5 L 17.5,35.5'])

@@ -64,11 +64,29 @@ module Shellfie
       # Returns the rectangles of { text:, x:, y:, width:, height: } cells by opacity, which is nil for solid shapes.
       def fills(cells, light)
         cells.group_by { |cell| SHADES[cell[:text]] }.transform_values do |items|
-          items.flat_map do |cell|
+          all = items.flat_map do |cell|
             rectangles(cell[:text], cell[:width], cell[:height], light)
               .map { |x, y, width, height| [cell[:x] + x, cell[:y] + y, width, height] }
           end
+          transpose(join(transpose(join(all))))
         end.reject { |_opacity, rectangles| rectangles.empty? }
+      end
+
+      # Joins rectangles of the same rows that touch or overlap, which makes long lines one rectangle.
+      def join(rectangles)
+        rectangles.group_by { |_x, y, _width, height| [y, height] }.flat_map do |(y, height), row|
+          row.sort_by(&:first).each_with_object([]) do |(x, _y, width, _height), spans|
+            if spans.any? && x <= spans.last.last
+              spans.last[1] = [spans.last.last, x + width].max
+            else
+              spans << [x, x + width]
+            end
+          end.map { |first, last| [first, y, last - first, height] }
+        end
+      end
+
+      def transpose(rectangles)
+        rectangles.map { |x, y, width, height| [y, x, height, width] }
       end
 
       # Returns the paths of rounded corners, diagonals, and chevrons, for strokes as wide as a light line around whole pixels.
@@ -197,7 +215,7 @@ module Shellfie
         first, last = forward ? [origin + start, along] : [0, origin + light - start]
         vertical ? [from, first, thickness, last - first] : [first, from, last - first, thickness]
       end
-      private_class_method :arc, :separator, :diagonals, :dash_rectangles, :dot_rectangles, :line_rectangles, :arm_strokes, :arm_rectangle
+      private_class_method :join, :transpose, :arc, :separator, :diagonals, :dash_rectangles, :dot_rectangles, :line_rectangles, :arm_strokes, :arm_rectangle
     end
   end
 end

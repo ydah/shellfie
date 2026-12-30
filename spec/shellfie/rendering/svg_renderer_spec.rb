@@ -30,7 +30,8 @@ RSpec.describe 'SVG output' do
 
     svg = render(output: "a██\e[31m█\n███b")
     first, red, below = shapes.call(svg)
-    expect([first, red].flatten(1).each_cons(2).map { |left, right| left[0] + left[2] - right[0] }).to eq([0, 0])
+    expect([first, red, below].map(&:size)).to eq([1, 1, 1])
+    expect(first[0][0] + first[0][2]).to eq(red[0][0])
     expect(below.map { |rectangle| rectangle[1] }.uniq).to eq([first[0][1] + first[0][3]])
     expect(svg[/<path[^>]*fill="#000003"[^>]*>/]).to include('fill-opacity="1"')
     expect(svg).to match(/<tspan x="[\d.]+">a<\/tspan><tspan x="[^>]* fill-opacity="0">██<\/tspan>/)

@@ -32,7 +32,9 @@ module Shellfie
           convert << background
         end
 
+        # Shadows and gradients have more precise colors, which would become a 16-bit file several times as large.
         def output(convert, path, format: nil)
+          convert.depth 8
           convert << output_path(path, format: format || File.extname(path).delete_prefix('.'))
         end
 

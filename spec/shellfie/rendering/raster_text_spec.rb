@@ -59,6 +59,14 @@ RSpec.describe 'raster text and layers', :integration do
     cache&.cleanup
   end
 
+  it 'writes 8-bit files although shadows are more precise' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'out.png')
+      Shellfie::Renderer.new(Shellfie::Config.new(lines: [Shellfie::Line.new(output: 'a')])).render(path)
+      expect(File.binread(path, 1, 24).ord).to eq(8)
+    end
+  end
+
   it 'draws Powerline separators from edge to edge' do
     rows = pixels(config("\e[42m \e[0;32m\ue0b0\e[31m\ue0b2\e[41m ", window: { width: 120, height: 40 }))
     colors = { green: rows[20][3], red: rows[20][40], background: rows[1].last }
