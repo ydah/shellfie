@@ -53,9 +53,21 @@ RSpec.describe Shellfie::Rendering::BoxDrawing do
     expect(cell.call('▒')).to eq(['########'] * 8)
   end
 
-  it 'leaves characters that it cannot draw to the font' do
-    drawn = (0x2500..0x259f).map { |code| [code].pack('U') }.partition { |character| described_class.shape?(character) }
-    expect(drawn.last.join).to eq('┄┅┆┇┈┉┊┋╌╍╎╏╱╲╳')
+  it 'spreads dashes and dots evenly over neighbouring cells' do
+    expect(draw('┄')[5] * 2).to eq('##.##.##.##.##.##.')
+    expect(draw('┈', width: 8)[5]).to eq('#.#.#.#.')
+    expect(draw('╏', width: 5, height: 12)).to eq((['.....'] + (['..##.'] * 4) + ['.....']) * 2)
+    expect(draw('⣇', width: 8, height: 16)).to eq((['........', '.##.....', '.##.....', '........'] * 3) + ['........', '.##..##.', '.##..##.', '........'])
+    expect(draw("\u2800")).to eq(['.........'] * 11)
+  end
+
+  it 'draws diagonals from corner to corner' do
+    cell = { text: '╳', x: 10, y: 20, width: 8, height: 16 }
+    expect(described_class.strokes([cell], 1)).to eq(['M 9.5,35.5 L 17.5,19.5 M 9.5,19.5 L 17.5,35.5'])
+  end
+
+  it 'draws all box, block, and braille characters and leaves others to the font' do
+    expect([*0x2500..0x259f, *0x2800..0x28ff].map { |code| [code].pack('U') }).to all(satisfy { |character| described_class.shape?(character) })
     expect(described_class.shape?('a')).to be(false)
   end
 end

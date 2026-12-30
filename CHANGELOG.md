@@ -53,6 +53,7 @@
 - Support insert mode in terminal emulation, and keep the screen when a program clears only the lines that scrolled off it.
 - Fix `Argument list too long` errors for images with a few hundred lines of Japanese or other text outside the primary font.
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
+- Draw dashed and diagonal lines and braille characters without gaps too, and without a font that has them.
 - Draw the arrows of Powerline prompts without a patched font.
 - Show boxes that programs draw with the line drawing character set in `run --` and `generate --text`.
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.

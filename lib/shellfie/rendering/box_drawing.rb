@@ -2,7 +2,7 @@
 
 module Shellfie
   module Rendering
-    # Shapes of box drawing and block characters and Powerline separators. Fonts leave gaps between lines or lack them,
+    # Shapes of box drawing, block, and braille characters and Powerline separators. Fonts leave gaps between lines or lack them,
     # so terminals draw these themselves.
     module BoxDrawing
       # The weight of the arms up, right, down, and left: 0 none, 1 light, 2 heavy, 3 double.
@@ -29,17 +29,32 @@ module Shellfie
             [[0, 0, 4, 4], [4, 0, 8, 4], [0, 4, 4, 8], [4, 4, 8, 8]].select.with_index { |_, bit| quadrants[bit] == 1 }
           end
       }.freeze
+      # The number of dashes in a cell, whether they are above each other, and the weight.
+      DASHES = { 0x2504 => 3, 0x2508 => 4, 0x254c => 2 }.each_with_object({}) do |(first, count), result|
+        [[false, 1], [false, 2], [true, 1], [true, 2]].each_with_index do |(vertical, weight), index|
+          result[[first + index].pack('U')] = [count, vertical, weight].freeze
+        end
+      end.freeze
+      # The column and row of every dot, in the order of the bits of the character.
+      BRAILLE_DOTS = [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [0, 3], [1, 3]].freeze
+      BRAILLE = (0..255).to_h do |bits|
+        [[0x2800 + bits].pack('U'), BRAILLE_DOTS.select.with_index { |_, bit| bits[bit] == 1 }.freeze]
+      end.freeze
       SHADES = { '░' => 0.25, '▒' => 0.5, '▓' => 0.75 }.freeze
       # The horizontal and vertical direction of the ends of a rounded corner.
       ARCS = { '╭' => [1, 1], '╮' => [-1, 1], '╯' => [-1, -1], '╰' => [1, -1] }.freeze
       # The horizontal direction in which separators point.
       TRIANGLES = { "\ue0b0" => 1, "\ue0b2" => -1 }.freeze
       CHEVRONS = { "\ue0b1" => 1, "\ue0b3" => -1 }.freeze
+      # Whether each line falls from the left to the right.
+      DIAGONALS = { '╱' => [false], '╲' => [true], '╳' => [false, true] }.freeze
+      CHARACTERS = [ARMS, BLOCKS, DASHES, BRAILLE, SHADES, ARCS, TRIANGLES, CHEVRONS, DIAGONALS].inject(:merge).freeze
+      private_constant :CHARACTERS
 
       module_function
 
       def shape?(character)
-        [ARMS, BLOCKS, SHADES, ARCS, TRIANGLES, CHEVRONS].any? { |shapes| shapes.key?(character) }
+        CHARACTERS.key?(character)
       end
 
       def light_width(font_size)
@@ -56,12 +71,13 @@ module Shellfie
         end.reject { |_opacity, rectangles| rectangles.empty? }
       end
 
-      # Returns the paths of rounded corners and chevrons, for strokes as wide as a light line around whole pixels.
+      # Returns the paths of rounded corners, diagonals, and chevrons, for strokes as wide as a light line around whole pixels.
       def strokes(cells, light)
         cells.filter_map do |cell|
           position = cell.values_at(:x, :y, :width, :height)
           if ARCS.key?(cell[:text]) then arc(cell[:text], *position, light)
           elsif CHEVRONS.key?(cell[:text]) then separator(CHEVRONS[cell[:text]], *position)
+          elsif DIAGONALS.key?(cell[:text]) then diagonals(DIAGONALS[cell[:text]], *position)
           end
         end
       end
@@ -77,15 +93,43 @@ module Shellfie
         "M #{base - 0.5},#{y - 0.5} L #{tip - 0.5},#{y + (height / 2.0) - 0.5} L #{base - 0.5},#{y + height - 0.5}"
       end
 
+      def diagonals(falling, x, y, width, height)
+        falling.map do |down|
+          first, last = down ? [y, y + height] : [y + height, y]
+          "M #{x - 0.5},#{first - 0.5} L #{x + width - 0.5},#{last - 0.5}"
+        end.join(' ')
+      end
+
       # Returns [x, y, width, height] in whole pixels from the top left corner of the cell.
       def rectangles(character, width, height, light)
         return [[0, 0, width, height]] if SHADES.key?(character)
         return line_rectangles(ARMS[character], width, height, light) if ARMS.key?(character)
+        return dash_rectangles(*DASHES[character], width, height, light) if DASHES.key?(character)
+        return dot_rectangles(BRAILLE[character], width, height) if BRAILLE.key?(character)
 
         BLOCKS.fetch(character, []).map do |left, top, right, bottom|
           x = (left * width / 8.0).round
           y = (top * height / 8.0).round
           [x, y, [(right * width / 8.0).round - x, 1].max, [(bottom * height / 8.0).round - y, 1].max]
+        end
+      end
+
+      def dash_rectangles(count, vertical, weight, width, height, light)
+        along, across = vertical ? [height, width] : [width, height]
+        thickness = light * weight
+        from = middle(across, light) - ((thickness - light) / 2)
+        (0..count).map { |index| (index * along / count.to_f).round }.each_cons(2).map do |first, last|
+          gap = [((last - first) / 3.0).round, 1].max
+          start = first + (gap / 2)
+          length = [last - first - gap, 1].max
+          vertical ? [from, start, thickness, length] : [start, from, length, thickness]
+        end
+      end
+
+      def dot_rectangles(dots, width, height)
+        size = [(width / 4.0).round, 1].max
+        dots.map do |column, row|
+          [((((column * 2) + 1) * width / 4.0) - (size / 2.0)).round, ((((row * 2) + 1) * height / 8.0) - (size / 2.0)).round, size, size]
         end
       end
 
@@ -153,7 +197,7 @@ module Shellfie
         first, last = forward ? [origin + start, along] : [0, origin + light - start]
         vertical ? [from, first, thickness, last - first] : [first, from, last - first, thickness]
       end
-      private_class_method :arc, :separator, :line_rectangles, :arm_strokes, :arm_rectangle
+      private_class_method :arc, :separator, :diagonals, :dash_rectangles, :dot_rectangles, :line_rectangles, :arm_strokes, :arm_rectangle
     end
   end
 end
