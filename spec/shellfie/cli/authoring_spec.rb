@@ -112,6 +112,17 @@ RSpec.describe Shellfie::CLI do
     end
   end
 
+  it 'formats every file and reports the ones that it cannot format' do
+    Dir.mktmpdir do |dir|
+      paths = %w[a.yml b.yml c.yml].map { |name| File.join(dir, name) }
+      paths.zip(["title:   a\n", "title: b # comment\n", "title:   c\n"]) { |path, content| File.write(path, content) }
+
+      expect { expect { described_class.new(['format', *paths]).run }.to raise_error(SystemExit) { |error| expect(error.status).to eq(2) } }
+        .to output(/Formatted: .*a\.yml\nFormatted: .*c\.yml/).to_stdout.and output(/comment on line 1 of .*b\.yml/).to_stderr
+      expect(paths.map { |path| File.read(path) }).to eq(["---\ntitle: a\n", "title: b # comment\n", "---\ntitle: c\n"])
+    end
+  end
+
   it 'accepts its own formatting of non-ASCII text' do
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'terminal.yml')

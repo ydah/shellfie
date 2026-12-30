@@ -108,7 +108,7 @@ module Shellfie
         end
 
         def format_parser(options)
-          ::OptionParser.new('Usage: shellfie format CONFIG.yml [options]') do |opts|
+          ::OptionParser.new('Usage: shellfie format CONFIG.yml... [options]') do |opts|
             opts.on('--check', 'Exit unsuccessfully if formatting differs') { options.check = true }
             opts.on('--force', 'Format even if comments are removed') { options.force = true }
           end
@@ -131,7 +131,7 @@ module Shellfie
 
         def validate_parser(options)
           options.format = 'text'
-          ::OptionParser.new('Usage: shellfie validate CONFIG.yml [options]') do |opts|
+          ::OptionParser.new('Usage: shellfie validate CONFIG.yml... [options]') do |opts|
             opts.on('--format FORMAT', 'text, json, sarif, or junit') { |value| options.format = value }
           end
         end

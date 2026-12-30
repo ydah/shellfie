@@ -40,8 +40,6 @@ module Shellfie
         new(raw, path: source_path, source_paths: documents.map(&:first).uniq)
       rescue ValidationError => e
         raise YAMLSafety.annotate_validation_error(e, documents || [], provenance: provenance || {})
-      rescue Psych::Exception => e
-        raise ParseError, "Invalid session YAML syntax: #{e.message}"
       rescue Errno::ENOENT
         raise ParseError, "Session file not found: #{path}"
       end

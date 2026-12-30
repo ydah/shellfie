@@ -52,12 +52,18 @@ module Shellfie
     end
 
     def load_file(path, max_bytes:, label: 'Configuration', symbolize_names: true)
-      value = YAML.safe_load(
-        read_file(path, max_bytes: max_bytes, label: label), symbolize_names: symbolize_names, aliases: true
-      )
-      validate_tree(value)
+      parse(read_file(path, max_bytes: max_bytes, label: label), path: path, symbolize_names: symbolize_names)
+    end
+
+    def parse(content, path: nil, symbolize_names: true)
+      validate_tree(YAML.safe_load(content, symbolize_names: symbolize_names, aliases: true))
+    rescue Psych::SyntaxError => e
+      problem = [e.problem, e.context].compact.join(' ')
+      raise ParseError, "Invalid YAML syntax: #{problem} at line #{e.line} column #{e.column}" unless path
+
+      raise ParseError, "#{path}:#{e.line}:#{e.column}: Invalid YAML syntax: #{problem}"
     rescue Psych::Exception => e
-      raise ParseError, "Invalid #{label.downcase} YAML syntax: #{e.message}"
+      raise ParseError, "#{"#{path}: " if path}Invalid YAML syntax: #{e.message}"
     end
 
     def validate_tree(value)

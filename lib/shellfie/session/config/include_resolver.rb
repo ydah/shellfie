@@ -53,8 +53,7 @@ module Shellfie
         end
 
         def parse_session(content, path)
-          raw = YAML.safe_load(content, symbolize_names: true, aliases: true)
-          YAMLSafety.validate_tree(raw)
+          raw = YAMLSafety.parse(content, path: path)
           raise ParseError, "Session must be a YAML mapping: #{path}" unless raw.is_a?(Hash)
 
           raw

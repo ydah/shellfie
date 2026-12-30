@@ -32,10 +32,10 @@ module Shellfie
       separator = @args.index('--') if command == 'run'
       @program = @args.slice!(separator..).drop(1) if separator
       options = OptionParser.parse(command, @args)
-      validation_path = @args.first if command == 'validate'
       dispatch(command, options)
     rescue Shellfie::Error => e
-      report_error(e, command, options, validation_path)
+      warn_error "Error: #{e.message}"
+      exit exit_code_for(e)
     rescue ::OptionParser::ParseError => e
       warn_error "Error: #{e.message}"
       exit 1
@@ -91,15 +91,6 @@ module Shellfie
         warn_error "Run 'shellfie help' for usage information."
         exit 1
       end
-    end
-
-    def report_error(error, command, options, validation_path)
-      if command == 'validate' && options && (VALIDATION_FORMATS - ['text']).include?(options.format)
-        emit_validation_report(options, valid: false, path: validation_path, error: error)
-      else
-        warn_error "Error: #{error.message}"
-      end
-      exit exit_code_for(error)
     end
 
     def canonical_output_path(path)

@@ -40,12 +40,33 @@ module Shellfie
 
       def run_validate(options)
         validate_validation_format(options.format)
-        input_file = take_required_input_file
+        # Without a file, the report says that one is required.
+        results = (@args.empty? ? [nil] : @args).map { |path| validate_file(path) }
+        options.format == 'text' ? print_validation(results) : puts(validation_report(options.format, results))
+        error = results.filter_map { |result| result[:error] }.first
+        exit exit_code_for(error) if error
+      end
 
-        if read_configuration_version(input_file) == 2
-          validate_session_config(input_file, options)
-        else
-          validate_render_config(input_file, options)
+      def validate_file(path)
+        raise ConfigError, 'Input file is required' unless path
+
+        result = read_configuration_version(path) == 2 ? validate_session_config(path) : validate_render_config(path)
+        result.merge(path: path)
+      rescue Shellfie::Error => e
+        { path: path, error: e }
+      rescue SystemCallError => e
+        { path: path, error: FileSystemError.new(e.message) }
+      end
+
+      def print_validation(results)
+        results.each do |result|
+          if result[:error]
+            warn_error "Error: #{result[:error].message}"
+          elsif results.one?
+            puts result[:summary].call
+          else
+            puts "✓ #{result[:path]}"
+          end
         end
       end
 
@@ -68,33 +89,31 @@ module Shellfie
         raise ValidationError, 'validation format must be text, json, sarif, or junit'
       end
 
-      def validate_session_config(input_file, options)
+      def validate_session_config(input_file)
         session = Session::Config.parse(input_file)
-        return emit_validation_report(options, valid: true, path: input_file,
-                                               details: { version: 2, steps: session.steps.size,
-                                                          outputs: session.outputs.size }) unless options.format == 'text'
-
-        puts '✓ Session configuration is valid'
-        puts "  Steps: #{session.steps.size}"
-        puts "  Outputs: #{session.outputs.size}"
+        { details: { version: 2, steps: session.steps.size, outputs: session.outputs.size },
+          summary: lambda {
+            ['✓ Session configuration is valid', "  Steps: #{session.steps.size}", "  Outputs: #{session.outputs.size}"]
+          } }
       end
 
-      def validate_render_config(input_file, options)
+      def validate_render_config(input_file)
         config = Parser.parse(input_file)
-        return emit_validation_report(options, valid: true, path: input_file,
-                                               details: { version: 1, theme: config.theme,
-                                                          mode: config.animated? ? 'animated' : 'static' }) unless options.format == 'text'
+        mode = config.animated? ? 'animated' : 'static'
+        { details: { version: 1, theme: config.theme, mode: mode }, summary: -> { render_summary(config, mode) } }
+      end
 
-        puts '✓ Configuration is valid'
-        puts "  Theme: #{config.theme}"
-        puts "  Title: #{config.title}"
-        puts "  Mode: #{config.animated? ? 'animated' : 'static'}"
-        puts "  Lines: #{config.lines.size}" if config.static?
-        puts "  Source frames: #{config.frames.size}" if config.animated?
-        puts "  Estimated render frames: #{Animation::FrameBuilder.new(config).build.size}" if config.animated?
+      def render_summary(config, mode)
+        lines = if config.animated?
+                  ["  Source frames: #{config.frames.size}",
+                   "  Estimated render frames: #{Animation::FrameBuilder.new(config).build.size}"]
+                else
+                  ["  Lines: #{config.lines.size}"]
+                end
         geometry = Renderer.new(config).estimate
-        puts "  Estimated size: #{geometry[:canvas_width]}x#{geometry[:canvas_height]}"
-        puts "  Logical size: #{geometry[:logical_width]}x#{geometry[:logical_height]} @#{geometry[:scale]}x"
+        ['✓ Configuration is valid', "  Theme: #{config.theme}", "  Title: #{config.title}", "  Mode: #{mode}", *lines,
+         "  Estimated size: #{geometry[:canvas_width]}x#{geometry[:canvas_height]}",
+         "  Logical size: #{geometry[:logical_width]}x#{geometry[:logical_height]} @#{geometry[:scale]}x"]
       end
 
       def inspect_session_config(input_file, json:)
@@ -155,38 +174,42 @@ module Shellfie
         puts "shellfie #{VERSION}"
       end
 
-      def emit_validation_report(options, valid:, path:, details: nil, error: nil)
-        message = error&.message
-        report = case options.format
-                 when 'json' then json_validation_report(valid, path, details, message)
-                 when 'sarif' then sarif_validation_report(path, message)
-                 when 'junit' then junit_validation_report(valid, path, message)
-                 else raise ValidationError, 'validation format must be text, json, sarif, or junit'
-                 end
-        puts report
+      def validation_report(format, results)
+        case format
+        when 'json' then json_validation_report(results)
+        when 'sarif' then sarif_validation_report(results)
+        when 'junit' then junit_validation_report(results)
+        end
       end
 
-      def json_validation_report(valid, path, details, message)
-        JSON.pretty_generate(version: 1, valid: valid, path: path, details: details,
-                             errors: message ? [{ message: message }] : [])
+      def json_validation_report(results)
+        files = results.map do |result|
+          { valid: !result[:error], path: result[:path], details: result[:details],
+            errors: [result[:error]].compact.map { |error| { message: error.message } } }
+        end
+        report = files.one? ? files.first : { valid: files.all? { |file| file[:valid] }, files: files }
+        JSON.pretty_generate({ version: 1 }.merge(report))
       end
 
-      def sarif_validation_report(path, message)
-        results = if message
-                    [{ level: 'error', message: { text: message },
-                       locations: path ? [{ physicalLocation: { artifactLocation: { uri: path } } }] : [] }]
-                  else
-                    []
-                  end
+      def sarif_validation_report(results)
+        failures = results.select { |result| result[:error] }.map do |result|
+          location = { physicalLocation: { artifactLocation: { uri: result[:path] } } } if result[:path]
+          { level: 'error', message: { text: result[:error].message }, locations: [location].compact }
+        end
         JSON.pretty_generate(
           version: '2.1.0', '$schema': 'https://json.schemastore.org/sarif-2.1.0.json',
-          runs: [{ tool: { driver: { name: 'shellfie', version: VERSION } }, results: results }]
+          runs: [{ tool: { driver: { name: 'shellfie', version: VERSION } }, results: failures }]
         )
       end
 
-      def junit_validation_report(valid, path, message)
-        failure = %(<failure message="#{CGI.escapeHTML(message)}">#{CGI.escapeHTML(message)}</failure>) if message
-        %(<testsuite name="shellfie validate" tests="1" failures="#{valid ? 0 : 1}"><testcase name="#{CGI.escapeHTML(path || 'configuration')}">#{failure}</testcase></testsuite>)
+      def junit_validation_report(results)
+        cases = results.map do |result|
+          message = CGI.escapeHTML(result[:error].message) if result[:error]
+          failure = %(<failure message="#{message}">#{message}</failure>) if message
+          %(<testcase name="#{CGI.escapeHTML(result[:path] || 'configuration')}">#{failure}</testcase>)
+        end
+        failures = results.count { |result| result[:error] }
+        %(<testsuite name="shellfie validate" tests="#{results.size}" failures="#{failures}">#{cases.join}</testsuite>)
       end
     end
   end

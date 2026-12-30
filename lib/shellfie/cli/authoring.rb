@@ -30,9 +30,19 @@ module Shellfie
       end
 
       def run_format(options)
-        path = @args.shift
-        raise ConfigError, 'Configuration file is required' unless path
+        raise ConfigError, 'Configuration file is required' if @args.empty?
 
+        errors = @args.filter_map do |path|
+          format_file(path, options)
+          nil
+        rescue Shellfie::Error => e
+          warn_error "Error: #{e.message}"
+          e
+        end
+        exit exit_code_for(errors.first) unless errors.empty?
+      end
+
+      def format_file(path, options)
         original = YAMLSafety.read_file(path, max_bytes: Parser::MAX_INCLUDE_BYTES).force_encoding(Encoding::UTF_8)
         reject_comment_loss(path, original) unless options.force
         normalized = YAML.dump(

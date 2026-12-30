@@ -445,6 +445,31 @@ RSpec.describe Shellfie::CLI do
         .to match([1, include('name="configuration"', 'Input file is required'), ''])
     end
 
+    it 'reports every file' do
+      File.write('syntax.yml', "version: 1\ntitle: \"a\n")
+      files = %w[ok.yml syntax.yml session.yml none.yml]
+      status, output, errors = shellfie('validate', *files)
+      expect([status, output]).to eq([2, "✓ ok.yml\n✓ session.yml\n"])
+      expect(errors).to match(/\AError: syntax\.yml:\d:\d+: Invalid YAML syntax: .+\nError: .*not found: none\.yml\n\z/)
+
+      report = JSON.parse(shellfie('validate', *files, '--format', 'json')[1], symbolize_names: true)
+      expect(report).to include(version: 1, valid: false)
+      expect(report[:files].map { |file| file.values_at(:path, :valid) }).to eq(files.zip([true, false, true, false]))
+      sarif = JSON.parse(shellfie('validate', *files, '--format', 'sarif')[1], symbolize_names: true)
+      expect(sarif[:runs][0][:results].size).to eq(2)
+      expect(shellfie('validate', *files, '--format', 'junit')[1]).to include('tests="4" failures="2"', 'name="none.yml"><failure')
+    end
+
+    it 'names the included file with a YAML syntax error' do
+      File.write('broken.yml', "title: \"a\n")
+      File.write('render.yml', "version: 1\ninclude: broken.yml\nlines: []\n")
+      File.write('steps.yml', "version: 2\ninclude: broken.yml\nsteps: []\n")
+
+      %w[render.yml steps.yml].each do |file|
+        expect(shellfie('validate', file)).to match([2, '', /broken\.yml:\d:\d+: Invalid YAML syntax: /])
+      end
+    end
+
     it 'reports mistakes on the command line as text' do
       expect(shellfie('validate', 'ok.yml', '--format', 'xml'))
         .to eq([2, '', "Error: validation format must be text, json, sarif, or junit\n"])

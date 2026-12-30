@@ -36,8 +36,7 @@ module Shellfie
                 "Configuration is too large (max #{MAX_INCLUDE_BYTES} bytes)"
         end
 
-        raw = YAML.safe_load(content, symbolize_names: true, aliases: true)
-        YAMLSafety.validate_tree(raw)
+        raw = YAMLSafety.parse(content, path: source_name)
         if base_dir
           include_state ||= { files: 1, bytes: content.bytesize, cache: {}, sources: {} }
           raw = apply_includes(raw, base_dir, stack: include_stack, root: base_dir, state: include_state)
@@ -45,8 +44,6 @@ module Shellfie
         validate_config(raw)
         sources = (include_stack + Array(include_state&.dig(:cache)&.keys)).uniq
         build_config(raw, source_paths: sources)
-      rescue Psych::Exception => e
-        raise ParseError, "Invalid YAML syntax: #{e.message}"
       rescue ValidationError => e
         raise e unless source_name
 
@@ -150,8 +147,7 @@ module Shellfie
           raise ParseError, "Included YAML is too large in total (max #{MAX_TOTAL_INCLUDE_BYTES} bytes)"
         end
 
-        included_raw = YAML.safe_load(content, symbolize_names: true, aliases: true) || {}
-        YAMLSafety.validate_tree(included_raw)
+        included_raw = YAMLSafety.parse(content, path: include_file) || {}
         raise ParseError, "Included configuration must be a YAML mapping: #{include_file}" unless included_raw.is_a?(Hash)
 
         state[:cache][include_file] = included_raw

@@ -156,9 +156,9 @@ Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
 | `record` | Execute a session and save a cassette or editable YAML |
 | `replay` | Render a cassette or an asciinema recording without executing its commands |
 | `new` / `init` | Create or print starter configuration |
-| `format` | Normalize YAML formatting; refuses to drop comments without `--force` |
+| `format` | Normalize YAML formatting of one or more files; refuses to drop comments without `--force` |
 | `compile` | Print the resolved configuration or session IR |
-| `validate` | Validate input as text, JSON, SARIF, or JUnit |
+| `validate` | Validate one or more files and report as text, JSON, SARIF, or JUnit |
 | `inspect` | Show resolved settings, dimensions, fonts, and resource estimates |
 | `schema` | Print the version 1 or version 2 JSON Schema |
 | `completion` | Print bash, zsh, fish, or PowerShell completion |
