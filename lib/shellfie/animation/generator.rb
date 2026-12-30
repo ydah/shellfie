@@ -241,8 +241,10 @@ module Shellfie
           palette.apply(convert, images: images, regions: regions)
           convert.layers 'optimize' if config.animation[:gif_optimize] && !regions
         when 'webp'
-          convert.define "webp:lossless=#{config.animation[:webp_lossless]}"
-          convert.define "webp:method=#{config.animation[:webp_method]}"
+          lossless = config.animation[:webp_lossless]
+          convert.define "webp:lossless=#{lossless}"
+          # More effort hardly shrinks lossless frames, but halves the size of lossy ones.
+          convert.define "webp:method=#{config.animation[:webp_method] || (lossless ? 1 : 4)}"
           convert.define "webp:near-lossless=#{config.animation[:webp_near_lossless]}"
           convert.quality config.animation[:webp_quality]
         end

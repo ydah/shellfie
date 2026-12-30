@@ -113,6 +113,16 @@ RSpec.describe 'animation output support' do
     palette&.cleanup
   end
 
+  it 'spends more effort on lossy WebP than on lossless WebP' do
+    { true => 1, false => 4 }.each do |lossless, method|
+      webp = double('webp', quality: nil)
+      allow(webp).to receive(:define)
+      config = Shellfie::Config.new(animation: { webp_lossless: lossless })
+      Shellfie::Animation::Generator.new(config).send(:configure_animation_format, webp, 'webp', images: [], palette: nil)
+      expect(webp).to have_received(:define).with("webp:method=#{method}")
+    end
+  end
+
   it 'prefixes APNG outputs for ImageMagick' do
     expect(Shellfie::Rendering::ImageMagickCommandBuilder.output_path('out.apng', format: 'apng')).to eq('apng:out.apng')
   end

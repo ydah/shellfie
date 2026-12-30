@@ -56,7 +56,7 @@ module Shellfie
           gif_optimize: true,
           webp_lossless: true,
           webp_quality: 100,
-          webp_method: 4,
+          webp_method: nil,
           webp_near_lossless: 100,
           apng_prediction: 'paeth',
           loop_count: nil,

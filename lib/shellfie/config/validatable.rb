@@ -176,6 +176,8 @@ module Shellfie
           validate_non_negative_integer(@animation[key], "animation.#{key}")
           raise ValidationError, "animation.#{key} must be at most 100" if @animation[key] > 100
         end
+        return if @animation[:webp_method].nil?
+
         validate_non_negative_integer(@animation[:webp_method], 'animation.webp_method')
         raise ValidationError, 'animation.webp_method must be at most 6' if @animation[:webp_method] > 6
       end
