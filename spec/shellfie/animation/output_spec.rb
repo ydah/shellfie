@@ -73,6 +73,28 @@ RSpec.describe 'animation output support' do
     palette&.cleanup
   end
 
+  it 'finds the colors of thin lines in large regions that are sampled' do
+    Dir.mktmpdir do |dir|
+      black, red, green = ["\0\0\0\xFF", "\xFF\0\0\xFF", "\0\xFF\0\xFF"].map(&:b)
+      pixels = Array.new(20) { |row| Array.new(40) { |column| if row == 7 then red else column == 9 ? green : black end } }.join
+      regions = Array.new(6) do |index|
+        path = File.join(dir, "#{index}.pam")
+        File.binwrite(path, Shellfie::Animation::FrameFile.rgba_header(40, 20) + (index.zero? || index == 5 ? black * 800 : pixels))
+        [40, 20, 0, 0, path]
+      end
+      stub_const('Shellfie::Animation::GIFPalette::MAX_REGION_PIXELS', 1_200)
+      palette = Shellfie::Animation::GIFPalette.new(config: Shellfie::Config.new, theme: Shellfie::Themes::Registry.resolve(Shellfie::Config.new))
+      # Only the first and last frames, which are black, are read as a whole.
+      images = [regions.first, regions.last].map { |region| { path: region.last } }
+
+      path = palette.send(:write_global_palette, images, regions)
+      colors = MiniMagick.convert { |convert| convert << path << '-depth' << '8' << 'rgba:-' }.b.scan(/..../mn)
+      expect(colors).to match_array([black, red, green])
+    ensure
+      palette&.cleanup
+    end
+  end
+
   it 'builds a global GIF palette from all frames' do
     config = Shellfie::Config.new(animation: { palette: 'global', dither: true })
     theme = Shellfie::Themes::Registry.resolve(config)

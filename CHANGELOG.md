@@ -35,7 +35,7 @@
 - Render animation frames in parallel, blur wide shadows at reduced resolution, and build GIF palettes without dithering.
 - Store only the changed part of each GIF frame, and read each frame once, which makes long GIFs several times faster to build and smaller.
 - Merge fewer similar colors in GIFs, which makes them closer to the frames and often smaller.
-- Choose GIF colors several times faster when the output scrolls.
+- Choose GIF colors several times faster and with much less memory when the output scrolls.
 - Show arguments such as `--color=always` without quotes in the command of `run --`.
 - Write PNG files with 8 instead of 16 bits per color, which makes them two to six times smaller and looks the same.
 - Draw tables and progress bars with fewer shapes, which is faster and makes SVG files smaller.
@@ -106,6 +106,7 @@
 - Say which value needs quotes when YAML reads it as a date, time, or symbol.
 - Add the line and column of errors to the JSON and SARIF reports of `validate`, so that code scanning can show them in place.
 - Report NUL characters in paths, font names, commands, and environment variables without a backtrace.
+- Fix GIFs of output that scrolls for about half a minute or longer, which exceeded the default limits of ImageMagick on Debian and Ubuntu.
 - Report arguments that a command does not use instead of ignoring them.
 - Reject one output file such as `-o out.svg` for several inputs instead of creating a directory with that name.
 - Fix a possible deadlock on Ruby 3.0 when several threads start rendering, as `generate --jobs` does.

@@ -28,14 +28,15 @@ module Shellfie
         "P7\nWIDTH #{width}\nHEIGHT #{height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
       end
 
-      # Puts the pixels of RGBA files one after another in rows, and repeats the last pixel to fill the last row.
-      def pack(paths, output, width)
-        counts = paths.map { |path| size(path).inject(:*) }
-        height = (counts.sum / width.to_f).ceil
+      # Puts raw pixels and the pixels of RGBA files one after another in a square, and repeats the last pixel to fill it.
+      def pack(paths, output, raw:)
+        lengths = [File.size(raw), *paths.map { |path| size(path).inject(:*) * 4 }]
+        width = Math.sqrt(lengths.sum / 4).ceil
+        height = (lengths.sum / 4.0 / width).ceil
         File.open(output, 'wb') do |file|
           file << rgba_header(width, height)
-          paths.zip(counts) { |path, count| IO.copy_stream(path, file, count * 4, File.size(path) - (count * 4)) }
-          file << (pixels(paths.last, 4) * ((width * height) - counts.sum))
+          [raw, *paths].zip(lengths) { |path, length| IO.copy_stream(path, file, length, File.size(path) - length) }
+          file << (pixels([raw, *paths].last, 4) * ((width * height) - (lengths.sum / 4)))
         end
       end
     end

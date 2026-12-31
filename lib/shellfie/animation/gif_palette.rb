@@ -8,7 +8,8 @@ module Shellfie
   module Animation
     class GIFPalette
       SAMPLED_FRAMES = 4
-      private_constant :SAMPLED_FRAMES
+      MAX_REGION_PIXELS = 16_000_000
+      private_constant :SAMPLED_FRAMES, :MAX_REGION_PIXELS
 
       def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder)
         @config = config
@@ -54,14 +55,10 @@ module Shellfie
         return nil if images.empty?
 
         path = palette_path
-        packed, others = Array(regions).partition { |region| region.last.end_with?('.pam') && FrameFile.rgba?(region.last) }
+        packed = pack(images, regions)
         @command_builder.convert do |convert|
-          sampled_images(images, regions).each { |image| convert << image[:path] }
-          convert << pack(packed.map(&:last), regions.first.first) if packed.any?
-          others.each { |region| @command_builder.region_image(convert, region, canvas: regions.first) }
+          convert << packed
           @command_builder.binary_alpha(convert)
-          convert << '+repage'
-          convert.append
           convert << '+dither'
           # The default of 5 merges colors that are close, even when all of them would fit.
           convert.treedepth 6
@@ -72,10 +69,35 @@ module Shellfie
         path
       end
 
-      # Appending small images one by one would pad each of them to the width of a frame.
-      def pack(paths, frame_width)
-        width = [frame_width, Math.sqrt(paths.sum { |path| FrameFile.size(path).inject(:*) }).ceil].max
-        palette_path('.pam').tap { |path| FrameFile.pack(paths, path, width) }
+      # Regions share a number of pixels, because output that scrolls changes almost every pixel of every frame.
+      def sample_step(region, regions)
+        (region[0] * region[1] / (MAX_REGION_PIXELS / regions.size.to_f)).ceil.clamp(1, region[0])
+      end
+
+      # Keeps every row and takes other columns from every region, so that thin lines are not missed.
+      def region_sample(convert, region, step, index)
+        convert.stack do |stack|
+          stack << region.last
+          next if step == 1
+
+          stack.define "sample:offset=#{((index % step) + 0.5) * 100 / step}x50"
+          stack.sample "#{(region[0] / step.to_f).ceil}x#{region[1]}!"
+        end
+      end
+
+      # Puts the pixels in one image. ImageMagick would pad images of different sizes when it appends them, and its
+      # default settings on Debian reject images that are wider or higher than 16,000 pixels.
+      def pack(images, regions)
+        whole, sampled = Array(regions).partition do |region|
+          sample_step(region, regions) == 1 && region.last.end_with?('.pam') && FrameFile.rgba?(region.last)
+        end
+        raw = palette_path('.rgba')
+        @command_builder.convert do |convert|
+          sampled_images(images, regions).each { |image| convert << image[:path] }
+          sampled.each_with_index { |region, index| region_sample(convert, region, sample_step(region, regions), index) }
+          @command_builder.output(convert, raw, format: 'rgba')
+        end
+        palette_path('.pam').tap { |path| FrameFile.pack(whole.map(&:last), path, raw: raw) }
       end
 
       # Changed regions hold every color; whole frames keep the weight of colors that stay on screen.
