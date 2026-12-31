@@ -73,6 +73,27 @@ RSpec.describe 'animation output support' do
     palette&.cleanup
   end
 
+  { 'changed regions' => true, 'whole frames' => false }.each do |name, optimize|
+    it "makes the same GIF of #{name} in parts as at once" do
+      Dir.mktmpdir do |dir|
+        screens = ["\e[31mred", "\e[32mgreen", "\e[34mblue", 'plain', "\e[31mred", "\e[35mpink"]
+        frames = screens.each_with_index.map { |text, index| Shellfie::Frame.new(screen: [text] * (index + 1), delay: 100 * (index + 1)) }
+        config = Shellfie::Config.new(animation: { gif_optimize: optimize, loop_count: 3 }, frames: frames, window: { width: 160, padding: 5 })
+        read = lambda do |path|
+          Shellfie::Animation::Generator.new(config).generate(path, shadow: false)
+          [MiniMagick.convert { |convert| convert << path << '-coalesce' << '-depth' << '8' << 'rgba:-' },
+           MiniMagick.identify { |identify| identify.format('%T %D %W %H\n') << path }]
+        end
+        whole = read.call(File.join(dir, 'whole.gif'))
+        stub_const('Shellfie::Animation::Generator::MAX_GIF_BATCH_PIXELS', 2_000)
+        expect(Shellfie::Animation::GIFFile).to receive(:join).and_call_original
+
+        expect(read.call(File.join(dir, 'parts.gif')) == whole).to be(true)
+        expect(File.binread(File.join(dir, 'parts.gif')).scan('NETSCAPE2.0').size).to eq(1)
+      end
+    end
+  end
+
   it 'finds the colors of thin lines in large regions that are sampled' do
     Dir.mktmpdir do |dir|
       black, red, green = ["\0\0\0\xFF", "\xFF\0\0\xFF", "\0\xFF\0\xFF"].map(&:b)

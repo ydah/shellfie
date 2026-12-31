@@ -36,6 +36,7 @@
 - Store only the changed part of each GIF frame, and read each frame once, which makes long GIFs several times faster to build and smaller.
 - Merge fewer similar colors in GIFs, which makes them closer to the frames and often smaller.
 - Choose GIF colors several times faster and with much less memory when the output scrolls.
+- Encode long GIFs in parts on several cores, which takes a fraction of the time and memory.
 - Show arguments such as `--color=always` without quotes in the command of `run --`.
 - Write PNG files with 8 instead of 16 bits per color, which makes them two to six times smaller and looks the same.
 - Draw tables and progress bars with fewer shapes, which is faster and makes SVG files smaller.

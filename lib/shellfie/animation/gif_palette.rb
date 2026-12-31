@@ -18,6 +18,11 @@ module Shellfie
         @temporary_files = []
       end
 
+      # Chooses the colors once, before several threads apply them.
+      def prepare(images:, regions:)
+        @global_palette ||= write_global_palette(images, regions) if @config.animation[:palette] == 'global'
+      end
+
       def apply(convert, images: [], regions: nil)
         convert.dither(dither_mode)
 
@@ -39,7 +44,7 @@ module Shellfie
     private
 
       def apply_global_palette(convert, images, regions)
-        palette_path = write_global_palette(images, regions)
+        palette_path = prepare(images: images, regions: regions)
         return convert.colors(color_count) unless palette_path
 
         convert.remap palette_path

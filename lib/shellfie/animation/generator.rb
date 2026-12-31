@@ -9,6 +9,7 @@ require_relative 'frame_builder'
 require_relative '../dependency_checker'
 require_relative '../rendering/format_resolver'
 require_relative 'ffmpeg_encoder'
+require_relative 'gif_file'
 require_relative 'gif_palette'
 require_relative 'changed_regions'
 require_relative '../rendering/image_magick_command_builder'
@@ -27,10 +28,13 @@ module Shellfie
       MAX_FRAME_BATCH = 8
       # Plain pixels are faster than PNG, but take 4 bytes each on the disk.
       MAX_RAW_BYTES = 512 * 1024 * 1024
+      # ImageMagick keeps every image that it reads, with about 16 bytes for each pixel.
+      MAX_GIF_BATCH_PIXELS = 8_000_000
       VIDEO_FORMATS = %w[mp4 webm].freeze
       # Videos repeat every frame until the next one, which takes much less time than drawing frames.
       VIDEO_FRAMES_PER_RENDER_FRAME = 10
-      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :VIDEO_FORMATS, :VIDEO_FRAMES_PER_RENDER_FRAME
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :MAX_GIF_BATCH_PIXELS, :VIDEO_FORMATS,
+                       :VIDEO_FRAMES_PER_RENDER_FRAME
 
       attr_reader :config, :theme
 
@@ -199,11 +203,37 @@ module Shellfie
         entries = animation_entries(images)
         regions = changed_regions(entries) if format == 'gif'
         palette = GIFPalette.new(config: config, theme: theme) if format == 'gif'
+        write = lambda do |indexes, path|
+          write_images(entries, indexes, path, format: format, palette: palette, regions: regions)
+        end
+        batches = regions ? gif_batches(regions) : [entries.each_index]
+        return write.call(batches.first, output_path) if batches.size == 1
+
+        palette.prepare(images: entries.map(&:last), regions: regions)
+        parts = batches.each_index.map { |index| File.join(File.dirname(images.first[:path]), "part_#{index}.gif") }
+        map_in_threads(batches.zip(parts), &write)
+        GIFFile.join(parts, output_path)
+      ensure
+        palette&.cleanup
+      end
+
+      def gif_batches(regions)
+        pixels = 0
+        first, second, *others = regions.each_index.group_by do |index|
+          width, height = regions[config.animation[:gif_optimize] ? index : 0]
+          (pixels += width * height) / MAX_GIF_BATCH_PIXELS
+        end.values
+        # The first file has the loop count, which ImageMagick only writes for several images.
+        second && first.size == 1 ? [first + second, *others] : [first, second, *others].compact
+      end
+
+      def write_images(entries, indexes, output_path, format:, palette:, regions:)
         Rendering::ImageMagickCommandBuilder.convert do |convert|
           convert.dispose(regions ? 'none' : 'background') if format == 'gif'
           convert.loop animation_loop_count
 
-          entries.each_with_index do |(delay, img), index|
+          indexes.each do |index|
+            delay, img = entries[index]
             convert.delay delay
             if regions && config.animation[:gif_optimize]
               Rendering::ImageMagickCommandBuilder.region_image(convert, regions[index], canvas: regions.first)
@@ -216,8 +246,6 @@ module Shellfie
           configure_animation_format(convert, format, images: entries.map(&:last), palette: palette, regions: regions)
           Rendering::ImageMagickCommandBuilder.output(convert, output_path, format: format)
         end
-      ensure
-        palette&.cleanup
       end
 
       def changed_regions(entries)
