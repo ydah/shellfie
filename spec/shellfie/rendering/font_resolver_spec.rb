@@ -71,6 +71,19 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     expect(resolver).to be_unknown('Absent')
   end
 
+  it 'uses the first installed file of families that have several, such as SF Mono' do
+    regular = font('Regular.otf')
+    variable = font('Variable.ttf')
+    bold = font('Bold.otf')
+    resolve = lambda do |*files|
+      stub_const("#{described_class}::FONT_FILES", { 'Mine' => files, 'Mine Bold' => bold })
+      [resolver.resolve({ family: 'Mine' }, italic: false), described_class.new(-> { 'magick' }).resolve_bold({ family: 'Mine' }, italic: false)]
+    end
+
+    expect(resolve.call(regular, variable)).to eq([regular, bold])
+    expect(resolve.call(File.join(@dir, 'absent.otf'), variable)).to eq([variable, bold])
+  end
+
   it 'finds the bold fonts of the family in use' do
     bold = font('Mine-Bold.ttf')
     oblique = font('Mine-BoldOblique.ttf')

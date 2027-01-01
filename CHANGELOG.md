@@ -31,6 +31,7 @@
 ### Changed
 
 - Load the YAML parser and MiniMagick only when they are needed, which takes about 40% less time for small SVG, HTML, and text output of `--text` and for commands such as `version`.
+- Draw SF Mono, the font of the macOS theme, in its regular weight instead of a light one in raster output on macOS.
 - Draw bold text in raster output with the bold font of the family, such as `JetBrainsMono-Bold.ttf`, instead of thickening the regular one.
 - Read recordings of full-screen programs with about 40% less CPU time.
 - Render still images of recordings up to twice as fast by drawing only the last screen.

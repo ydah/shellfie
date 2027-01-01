@@ -87,7 +87,7 @@ module Shellfie
                      []
                    end,
           font_count: (fonts_status.success? ? fonts_output.scan(/^\s*Font:/).size : 0) +
-            Rendering::FontResolver::FONT_FILES.values.uniq.count { |path| File.file?(path) },
+            Rendering::FontResolver::FONT_FILES.values.flatten.uniq.count { |path| File.file?(path) },
           render_ok: render_smoke_test_passes?,
           policy: policy_status.success? ? "#{policy_output.scan(/^\s*Policy:/).size} rules loaded" : nil
         }

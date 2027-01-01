@@ -8,10 +8,15 @@ require_relative '../terminal/text_metrics'
 module Shellfie
   module Rendering
     class FontResolver
+      TERMINAL_FONTS = '/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts'
+      private_constant :TERMINAL_FONTS
+      # ImageMagick draws the variable fonts of macOS in their default weight, which is light for SF Mono.
       FONT_FILES = {
         'Monaco' => '/System/Library/Fonts/Monaco.ttf',
-        'SF Mono' => '/System/Library/Fonts/SFNSMono.ttf',
-        'SF Mono Italic' => '/System/Library/Fonts/SFNSMonoItalic.ttf',
+        'SF Mono' => ["#{TERMINAL_FONTS}/SF-Mono-Regular.otf", '/System/Library/Fonts/SFNSMono.ttf'],
+        'SF Mono Italic' => ["#{TERMINAL_FONTS}/SF-Mono-RegularItalic.otf", '/System/Library/Fonts/SFNSMonoItalic.ttf'],
+        'SF Mono Bold' => "#{TERMINAL_FONTS}/SF-Mono-Bold.otf",
+        'SF Mono Bold Italic' => "#{TERMINAL_FONTS}/SF-Mono-BoldItalic.otf",
         'Menlo' => '/System/Library/Fonts/Menlo.ttc',
         'Courier' => '/System/Library/Fonts/Courier.ttc',
         'Courier New' => '/System/Library/Fonts/Supplemental/Courier New.ttf',
@@ -195,7 +200,7 @@ module Shellfie
       end
 
       def font_candidates(font)
-        known = [font, FONT_FILES[font]].compact.select { |candidate| font_available?(candidate) }
+        known = [font, *FONT_FILES[font]].select { |candidate| font_available?(candidate) }
         known.empty? ? [self.class.font_named(font, @command_provider.call)].compact : known
       end
     end
