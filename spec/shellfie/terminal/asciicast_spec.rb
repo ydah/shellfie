@@ -83,10 +83,11 @@ RSpec.describe Shellfie::Terminal::Asciicast do
 
   it 'uses fewer frames when full screens would exceed the character limit' do
     output = Array.new(1_000) { |index| [index * 0.1, 'o', "#{index} #{'x' * 90}\r\n"] }
-    session = read(header.merge(width: 100, height: 30), *output)
+    session = read(header.merge(width: 100, height: 200), *output)
 
     config = session.render_config(theme: 'macos', animated: true)
-    expect(config.frames.size).to be_between(40, 100)
+    expect(config.frames.size).to be_between(80, 200)
+    expect(config.frames.sum { |frame| frame.screen.join.length }).to be_between(1_000_000, 2_000_000)
     expect(config.frames.last.screen.join).to include('999 x')
   end
 

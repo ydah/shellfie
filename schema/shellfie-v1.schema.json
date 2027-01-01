@@ -114,7 +114,7 @@
         "max_lines": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "max_frames": { "type": "integer", "minimum": 1, "maximum": 500 },
         "max_render_frames": { "type": "integer", "minimum": 1, "maximum": 2000 },
-        "max_characters": { "type": "integer", "minimum": 1, "maximum": 200000 },
+        "max_characters": { "type": "integer", "minimum": 1, "maximum": 2000000 },
         "max_pixels": { "type": "integer", "minimum": 1, "maximum": 50000000 },
         "max_total_pixels": { "type": "integer", "minimum": 1, "maximum": 2000000000 },
         "max_temp_bytes": { "type": "integer", "minimum": 1, "maximum": 8000000000 }

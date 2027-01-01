@@ -168,10 +168,10 @@ RSpec.describe Shellfie::Session::Cassette do
     end
     [[1, 1], [500, 200]].each { |columns, rows| Shellfie::Session::Recording.new(columns: columns, rows: rows) }
 
-    full = Array.new(3) { { text: "\e[H#{'x' * 100_000}", delay: 1, visible: true } }
+    full = Array.new(21) { { text: "\e[H#{'x' * 100_000}", delay: 1, visible: true } }
     build = ->(count) { Shellfie::Session::Recording.new(columns: 500, rows: 200, events: full.first(count)).editable_config }
-    expect(build.call(2)['frames'].size).to eq(2)
-    expect { build.call(3) }.to raise_error(Shellfie::ResourceLimitError, /max 200000 characters/)
+    expect(build.call(20)['frames'].size).to eq(20)
+    expect { build.call(21) }.to raise_error(Shellfie::ResourceLimitError, /max 2000000 characters/)
   end
 
   it 'renders terminal overwrites as screen snapshots and preserves ANSI style' do

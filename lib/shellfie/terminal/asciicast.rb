@@ -123,20 +123,20 @@ module Shellfie
       # Uses fewer frames until the screens of a busy recording fit the character limit for sessions.
       def fit_frames(events, columns, rows, limit: Config::DEFAULTS[:limits][:max_characters])
         frames = MAX_FRAMES
-        loop do
-          merged = merge_frames(events, frames)
-          characters = snapshot_characters(merged, columns, rows)
-          return merged if characters <= limit || frames == 1
-
+        fitted = counted = count_characters(merge_frames(events, frames), columns, rows)
+        while frames > 1 && (characters = fitted.sum { |event| event[:characters] }) > limit
           frames = [(frames * 0.9 * limit / characters).floor, 1].max
+          fitted = merge_frames(counted, frames)
         end
+        fitted.map { |event| event.reject { |key, _value| key == :characters } }
       end
 
-      def snapshot_characters(events, columns, rows)
+      # Drawing every screen takes long, so it is done once; joined events show the screen of the last one.
+      def count_characters(events, columns, rows)
         screen = Screen.new(columns: columns, rows: rows)
-        events.sum do |event|
+        events.map do |event|
           screen.feed(event[:text])
-          screen.render_lines.sum { |line| line.length + 1 } + event[:delay].to_i.to_s.length + 4
+          event.merge(characters: screen.render_lines.sum { |line| line.length + 1 } + event[:delay].to_i.to_s.length + 4)
         end
       end
 
@@ -146,7 +146,7 @@ module Shellfie
         events.each_with_object([]) do |event, merged|
           last = merged.last
           if last && last[:delay] < interval
-            merged[-1] = last.merge(text: last[:text] + event[:text], delay: last[:delay] + event[:delay])
+            merged[-1] = event.merge(text: last[:text] + event[:text], delay: last[:delay] + event[:delay])
           else
             merged << event
           end
