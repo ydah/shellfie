@@ -71,6 +71,27 @@ RSpec.describe Shellfie::Rendering::FontResolver do
     expect(resolver).to be_unknown('Absent')
   end
 
+  it 'finds the bold fonts of the family in use' do
+    bold = font('Mine-Bold.ttf')
+    oblique = font('Mine-BoldOblique.ttf')
+    other = font('Other-Bold.ttf')
+    allow(described_class).to receive(:installed_files).and_return([bold, oblique, other])
+    find = lambda do |config, italic: false|
+      described_class.instance_variable_get(:@font_names).clear
+      described_class.new(-> { 'magick' }).resolve_bold(config, italic: italic)
+    end
+
+    @installed = { 'Mine' => nil, 'Plain' => nil }
+    expect(find.call({ family: 'Mine' })).to eq(bold)
+    expect(find.call({ family: 'Mine' }, italic: true)).to eq(oblique)
+    expect(find.call({ family: 'Absent', fallback_family: 'Mine' })).to eq(bold)
+    # Bold text stays in the family of the other text.
+    expect(find.call({ family: 'Plain', fallback_family: 'Mine' })).to be_nil
+    @installed = { 'Other' => nil }
+    expect(find.call({ family: 'Other' }, italic: true)).to be_nil
+    expect(resolver.details({ family: 'Other' })[:bold]).to eq(name: other, sha256: Digest::SHA256.hexdigest('Other-Bold.ttf'))
+  end
+
   it 'reports the fonts in use with a digest of their files' do
     stub_const("#{described_class}::FONT_FILES", { 'Mine' => font('mine.ttf') })
 

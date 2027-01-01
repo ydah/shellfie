@@ -110,9 +110,11 @@ module Shellfie
       def draw_text(convert, text, x, y, color, font_size, font_config, bold: false, italic: false, cell: nil)
         convert << '+gravity'
         convert.fill color
+        bold_font = font_resolver.resolve_bold(font_config, italic: italic) if bold
+        # An outline makes the glyphs of other fonts bold.
         convert.stroke(bold ? color : 'none')
         convert.strokewidth(font_size / 28.0) if bold
-        font = font_resolver.resolve(font_config, italic: italic)
+        font = bold_font || font_resolver.resolve(font_config, italic: italic)
         slant = italic && font == font_resolver.resolve(font_config, italic: false) ? 12 : 0
         convert.pointsize font_size
         primary = font_resolver.file_for(font)
@@ -120,6 +122,7 @@ module Shellfie
         shapes, runs = runs.partition { |run| run[:shape] }
         join_glyphs(runs, font_size).each do |run|
           left = x + (run[:cells] * font_size * 0.6).round
+          convert.stroke(run[:font] ? color : 'none') if bold_font
           if run[:font].nil?
             draw_primary_run(convert, run[:text], left, y + font_size, font, primary, font_size, slant)
           elsif run[:font].color?

@@ -101,6 +101,7 @@ module Shellfie
       def initialize(command_provider)
         @command_provider = command_provider
         @glyph_fonts = {}
+        @bold_fonts = {}
       end
 
       # The FontFile to draw a grapheme with, or nil when the primary font should be used.
@@ -119,16 +120,20 @@ module Shellfie
 
       def resolve(font_config, italic:)
         candidates = []
-        candidates.push(font_config[:italic_family], "#{font_config[:family]} Italic") if italic
-        candidates << font_config[:family]
-        candidates << font_config[:fallback_family]
-        candidates << font_config[:emoji_family]
-        candidates << 'Menlo'
-        candidates << 'DejaVu-Sans-Mono'
-        candidates << 'Consolas'
-        candidates << 'Courier'
+        candidates.push(font_config[:italic_family], "#{font_config[:family]} Italic", "#{font_config[:family]} Oblique") if italic
+        candidates.concat(families(font_config))
 
         candidates.compact.lazy.flat_map { |candidate| font_candidates(candidate.to_s) }.first
+      end
+
+      # The bold font of the family that is used, or nil when it has none in a file of its own.
+      def resolve_bold(font_config, italic:)
+        @bold_fonts.fetch([font_config, italic]) do |key|
+          family = families(font_config).find { |name| font_candidates(name).any? }
+          styles = italic ? ['Bold Italic', 'Bold Oblique'] : ['Bold']
+          fonts = styles.flat_map { |style| font_candidates("#{family} #{style}") }
+          @bold_fonts[key] = family && fonts.find { |font| file_for(font) }
+        end
       end
 
       # Themes name fonts of one operating system, so only other families are worth a warning.
@@ -138,12 +143,18 @@ module Shellfie
 
       def details(font_config)
         { regular: resolve(font_config, italic: false),
-          italic: resolve(font_config, italic: true) }.transform_values do |font|
+          italic: resolve(font_config, italic: true),
+          bold: resolve_bold(font_config, italic: false),
+          bold_italic: resolve_bold(font_config, italic: true) }.compact.transform_values do |font|
           { name: font, sha256: File.file?(font.to_s) ? Digest::SHA256.file(font).hexdigest : nil }
         end
       end
 
     private
+
+      def families(font_config)
+        [*font_config.values_at(:family, :fallback_family, :emoji_family), 'Menlo', 'DejaVu-Sans-Mono', 'Consolas', 'Courier'].compact.map(&:to_s)
+      end
 
       def available_fonts
         self.class.available_fonts(@command_provider.call)
