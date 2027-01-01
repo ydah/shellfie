@@ -264,6 +264,9 @@ module Shellfie
           opts.on('--color-scheme NAME', 'Override the color scheme (see shellfie themes)') do |value|
             options.color_scheme = value
           end
+          opts.on('--dark-color-scheme NAME', 'Color scheme of SVG and HTML for viewers in dark mode') do |value|
+            options.dark_color_scheme = value
+          end
           opts.on('--font NAME', 'Override the font with an installed one, by name or path') { |value| options.font = value }
           opts.on('--font-size PIXELS', Integer, 'Override the font size') do |value|
             options.font_size = parse_size(value, 'font size', 200)

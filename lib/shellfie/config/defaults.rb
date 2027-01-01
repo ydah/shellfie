@@ -8,6 +8,7 @@ module Shellfie
         theme: 'macos',
         window_theme: nil,
         color_scheme: nil,
+        dark_color_scheme: nil,
         colors: {},
         window_decoration: {},
         window: {

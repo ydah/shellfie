@@ -172,7 +172,7 @@ RSpec.describe Shellfie::Config do
         expect { described_class.new(section => nil) }
           .to raise_error(Shellfie::ValidationError, "#{section} must be a mapping")
       end
-      { window_theme: 'x', color_scheme: 'x', title: 1, lines: 'x', frames: 'x' }.each do |key, value|
+      { window_theme: 'x', color_scheme: 'x', dark_color_scheme: 'x', title: 1, lines: 'x', frames: 'x' }.each do |key, value|
         expect { described_class.new(key => value) }.to raise_error(Shellfie::ValidationError, /#{key}/), key.to_s
       end
       frame = Struct.new(:delay)

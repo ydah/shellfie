@@ -56,8 +56,8 @@ module Shellfie
 
     DEFAULTS = deep_freeze(deep_dup(Defaults::VALUES))
 
-    attr_reader :version, :theme, :window_theme, :color_scheme, :colors, :window_decoration, :title, :window, :font,
-                :lines, :animation, :frames, :headless, :cursor, :limits, :source_paths
+    attr_reader :version, :theme, :window_theme, :color_scheme, :dark_color_scheme, :colors, :window_decoration, :title, :window,
+                :font, :lines, :animation, :frames, :headless, :cursor, :limits, :source_paths
 
     def initialize(options = {})
       options = self.class.normalize_keys(options)
@@ -66,6 +66,7 @@ module Shellfie
       @theme = merged[:theme]
       @window_theme = merged[:window_theme]
       @color_scheme = merged[:color_scheme]
+      @dark_color_scheme = merged[:dark_color_scheme]
       @colors = merged[:colors]
       @window_decoration = merged[:window_decoration]
       @title = merged[:title] || 'Terminal'
@@ -98,6 +99,7 @@ module Shellfie
         theme: theme,
         window_theme: window_theme,
         color_scheme: color_scheme,
+        dark_color_scheme: dark_color_scheme,
         colors: colors,
         window_decoration: window_decoration,
         title: title,
@@ -149,6 +151,7 @@ module Shellfie
       @theme.freeze
       @window_theme&.freeze
       @color_scheme&.freeze
+      @dark_color_scheme&.freeze
       freeze
     end
   end

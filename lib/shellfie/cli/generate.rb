@@ -291,7 +291,7 @@ module Shellfie
       def apply_overrides(config, options)
         window_overrides = build_window_overrides(options)
         animation_overrides = build_animation_overrides(options)
-        return config if [options.title, options.theme, options.color_scheme, options.font, options.font_size, options.headless].all?(&:nil?) &&
+        return config if %i[title theme color_scheme dark_color_scheme font font_size headless].all? { |name| options[name].nil? } &&
                          window_overrides.empty? &&
                          animation_overrides.empty?
 
@@ -299,6 +299,7 @@ module Shellfie
           title: options.title || config.title,
           theme: options.theme || config.theme,
           color_scheme: options.color_scheme || config.color_scheme,
+          dark_color_scheme: options.dark_color_scheme || config.dark_color_scheme,
           window: config.window.merge(window_overrides),
           animation: config.animation.merge(animation_overrides),
           lines: config.lines,

@@ -2,6 +2,7 @@
 
 require 'cgi/escape'
 require_relative '../terminal/text_metrics'
+require_relative '../themes/registry'
 require_relative 'box_drawing'
 require_relative 'title_layout'
 
@@ -12,7 +13,10 @@ module Shellfie
 
       def initialize(config:, theme:)
         @config = config
-        @theme = theme
+        @dark_colors = dark_colors(theme)
+        @theme = Themes::Data.from_theme(theme, name: theme.name, colors: @dark_colors.to_h do |name, _color|
+          [name, "var(#{variable(name)},#{theme.colors[name]})"]
+        end)
       end
 
       def render(geometry, output_path, transparent: false)
@@ -45,6 +49,25 @@ module Shellfie
       private
 
       attr_reader :config, :theme
+
+      def dark_colors(theme)
+        return {} unless config.dark_color_scheme
+
+        dark = Themes::Registry.resolve(config, color_scheme: config.dark_color_scheme)
+        dark.colors.reject { |name, color| theme.colors[name] == color }
+      end
+
+      def variable(name)
+        "--shellfie-#{name.to_s.tr('_', '-')}"
+      end
+
+      # HTML pages have a button that sets data-theme.
+      def dark_css
+        return if @dark_colors.empty?
+
+        variables = @dark_colors.map { |name, color| "#{variable(name)}: #{escape(color)};" }.join(' ')
+        %( @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { #{variables} } } :root[data-theme="dark"] { #{variables} })
+      end
 
       def frame_svg(geometry, offset, lines)
         top = content_y(geometry) + offset - (geometry[:scroll_offset] * geometry[:scaled_line_height]).round
@@ -107,7 +130,7 @@ module Shellfie
                             end
         <<~SVG
           <defs>
-            <style>@keyframes shellfie-blink { 50% { opacity: 0; } } .blink { animation: shellfie-blink 1s step-end infinite; } @media (prefers-reduced-motion: reduce) { .blink { animation: none; } }</style>
+            <style>@keyframes shellfie-blink { 50% { opacity: 0; } } .blink { animation: shellfie-blink 1s step-end infinite; } @media (prefers-reduced-motion: reduce) { .blink { animation: none; } }#{dark_css}</style>
             #{gradient_definition}
             #{shadow_definition}
             <clipPath id="content-clip"><rect x="#{content_x(geometry)}" y="#{content_y(geometry)}" width="#{content_width(geometry)}" height="#{content_height(geometry)}"/></clipPath>

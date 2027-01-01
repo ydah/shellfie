@@ -7,7 +7,7 @@ module Shellfie
     module ValidatesInput
       MAX_FRAME_DELAY_MS = 86_400_000
       TOP_LEVEL_KEYS = %i[
-        version include include_policy theme window_theme color_scheme colors window_decoration title window font animation cursor lines frames
+        version include include_policy theme window_theme color_scheme dark_color_scheme colors window_decoration title window font animation cursor lines frames
         headless limits
       ].freeze
       WINDOW_KEYS = %i[
@@ -65,7 +65,7 @@ module Shellfie
       def validate_config_themes(raw)
         validate_theme(raw[:theme]) if raw[:theme]
         validate_window_theme(raw[:window_theme]) if raw[:window_theme]
-        validate_color_scheme(raw[:color_scheme]) if raw.key?(:color_scheme)
+        %i[color_scheme dark_color_scheme].each { |key| validate_color_scheme(key, raw[key]) if raw.key?(key) }
       end
 
       def validate_include_policy(raw)
@@ -98,11 +98,11 @@ module Shellfie
               "Invalid window_theme '#{theme}'\n  → Available window themes: #{Themes::Registry.available_window_themes.join(', ')}"
       end
 
-      def validate_color_scheme(scheme)
+      def validate_color_scheme(key, scheme)
         return if Themes::Registry.valid_color_scheme?(scheme)
 
         raise ValidationError,
-              "Invalid color_scheme '#{scheme}'\n  → Available color schemes: #{Themes::Registry.available_color_schemes.join(', ')}"
+              "Invalid #{key} '#{scheme}'\n  → Available color schemes: #{Themes::Registry.available_color_schemes.join(', ')}"
       end
 
       def validate_nested_mapping(raw, key, allowed_keys, context = key.to_s)

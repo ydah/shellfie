@@ -27,6 +27,31 @@ RSpec.describe Shellfie::CLI::OptionParser do
     end
   end
 
+  it 'adds the colors of the dark color scheme to SVG and HTML, also when they are animated' do
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'terminal.yml')
+      File.write(input, "version: 1\ncolor_scheme: github_light\ncolors: { red: '#123456' }\nframes:\n  " \
+                        "- output: \"\\e[32mgreen \\e[31mred \\e[38;2;1;2;3mfixed\"\n    delay: 10\n  - output: end\n")
+      render = lambda do |name, *options|
+        output = File.join(dir, name)
+        Shellfie::CLI.new(['generate', input, '-o', output, '--quiet', '--force', *options]).run
+        File.read(output)
+      end
+
+      [%w[a.svg], %w[a.html], %w[a.svg --animate], %w[a.html --animate]].each do |name, *options|
+        plain = render.call(name, *options)
+        adaptive = render.call(name, *options, '--dark-color-scheme', 'nord')
+        dark = adaptive[/@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \{(.*?)\}/, 1]
+
+        expect(plain).not_to include('--shellfie-')
+        expect(dark).to include('--shellfie-background: #2e3440;', '--shellfie-green: #a3be8c;')
+        expect(dark).not_to include('--shellfie-red')
+        # Viewers in light mode see the same image as without the option.
+        expect(adaptive.sub(/ @media \(prefers-color-scheme: dark\).*?(?=<\/style>)/, '').gsub(/var\(--shellfie-[a-z-]+,(#\h+|rgba\([^)]*\))\)/, '\1')).to eq(plain)
+      end
+    end
+  end
+
   it 'accepts numeric options up to their documented limits and rejects values beyond them' do
     {
       '--scale' => { scale: [%w[1 3], %w[0 4 1.5]] },

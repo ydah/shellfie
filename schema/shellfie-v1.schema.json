@@ -11,6 +11,7 @@
     "theme": { "enum": ["macos", "ubuntu", "windows", "custom"] },
     "window_theme": { "enum": ["macos", "ubuntu", "windows"] },
     "color_scheme": { "enum": ["dracula", "one_dark", "solarized_dark", "catppuccin_mocha", "nord", "gruvbox_dark", "tokyo_night", "solarized_light", "rose_pine", "github_light", "catppuccin_latte", "gruvbox_light", null] },
+    "dark_color_scheme": { "enum": ["dracula", "one_dark", "solarized_dark", "catppuccin_mocha", "nord", "gruvbox_dark", "tokyo_night", "solarized_light", "rose_pine", "github_light", "catppuccin_latte", "gruvbox_light", null] },
     "colors": {
       "type": "object",
       "propertyNames": { "enum": ["background", "foreground", "title_bar", "title_text", "title_bar_border", "border", "selection", "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white"] },

@@ -58,6 +58,7 @@ module Shellfie
           theme: raw[:theme],
           window_theme: raw[:window_theme],
           color_scheme: raw[:color_scheme],
+          dark_color_scheme: raw[:dark_color_scheme],
           colors: symbolize_keys(raw[:colors]),
           window_decoration: symbolize_keys(raw[:window_decoration]),
           title: raw[:title],

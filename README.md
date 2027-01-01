@@ -143,6 +143,12 @@ Animated SVG plays in browsers and in GitHub READMEs, is usually much smaller th
 shellfie generate demo.yml -o demo.svg
 ```
 
+SVG and HTML can change their colors for viewers in dark mode, so one file fits both modes of a web page. This needs a browser; colors that programs choose by their exact value stay the same:
+
+```bash
+shellfie generate demo.yml -o demo.svg --color-scheme github_light --dark-color-scheme tokyo_night
+```
+
 With Apple Color Emoji, raster output draws couples with a heart as their first person; Noto Color Emoji covers every sequence.
 
 Use `svg-raster` only when the legacy PNG-backed SVG behavior is required.
@@ -303,6 +309,7 @@ Use `--manifest manifest.json` during generation to record configuration and out
 | `theme` | `macos`, `ubuntu`, `windows`, or `custom` |
 | `window_theme` | Window chrome to use with a custom theme |
 | `color_scheme` | Built-in palette: `dracula`, `one_dark`, `solarized_dark`, `catppuccin_mocha`, `nord`, `gruvbox_dark`, `tokyo_night`, `rose_pine`, `solarized_light`, `github_light`, `catppuccin_latte`, or `gruvbox_light` |
+| `dark_color_scheme` | Palette of SVG and HTML output for viewers in dark mode |
 | `colors` | Individual color overrides |
 | `window` | Width, height, padding, margin, `background_gradient`, wrapping, clipping, scrolling, and terminal policies |
 | `font` | Family, fallback families, size, and line height |
@@ -362,6 +369,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |
+| `--dark-color-scheme NAME` | Color scheme of SVG and HTML for viewers in dark mode |
 | `--font NAME` | Use an installed font, such as `JetBrains Mono`, or a font file |
 | `--font-size PIXELS` | Override the font size and keep the font of the theme |
 | `-a, --animate` | Render animation |
@@ -382,7 +390,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--no-header` | Hide window chrome |
 | `--force` | Replace an existing output |
 
-`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--font`, `--font-size`, `--scale`, `--width`, `--margin`, `--background`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
+`run`, `record`, and `replay` also accept `--title`, `--theme`, `--color-scheme`, `--dark-color-scheme`, `--font`, `--font-size`, `--scale`, `--width`, `--margin`, `--background`, `--playback-speed`, `--no-shadow`, `--transparent`, and `--no-header`. Command-line values override the session configuration.
 
 ### Advanced Controls
 

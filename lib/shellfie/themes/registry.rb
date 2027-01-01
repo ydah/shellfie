@@ -280,10 +280,10 @@ module Shellfie
       }.freeze
 
       class << self
-        def resolve(config)
+        def resolve(config, color_scheme: config.color_scheme)
           base_name = config.theme == 'custom' ? (config.window_theme || 'macos') : (config.window_theme || config.theme)
           base_theme = fetch_window_theme(base_name).new
-          colors = color_scheme(config.color_scheme).merge(config.colors)
+          colors = scheme_colors(color_scheme).merge(config.colors)
 
           theme = Data.from_theme(
             base_theme,
@@ -334,7 +334,7 @@ module Shellfie
           end
         end
 
-        def color_scheme(name)
+        def scheme_colors(name)
           return {} unless name
 
           COLOR_SCHEMES.fetch(name)

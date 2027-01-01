@@ -39,7 +39,7 @@ module Shellfie
       def option_values(command, name)
         case name
         when '--theme' then Themes::Registry.available_themes
-        when '--color-scheme' then Themes::Registry.available_color_schemes
+        when '--color-scheme', '--dark-color-scheme' then Themes::Registry.available_color_schemes
         when '--format' then FORMATS.fetch(command, Generate::SUPPORTED_FORMATS)
         when '--template' then Authoring::TEMPLATE_NAMES
         when '--preset' then Generate::ASPECT_PRESETS.keys

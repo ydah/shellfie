@@ -94,6 +94,7 @@ RSpec.describe Shellfie::Themes do
       end
       schema = JSON.parse(File.read(File.expand_path('../../../schema/shellfie-v1.schema.json', __dir__)))
       expect(schema.dig('properties', 'color_scheme', 'enum').compact).to match_array(described_class.available_color_schemes)
+      expect(schema.dig('properties', 'dark_color_scheme')).to eq(schema.dig('properties', 'color_scheme'))
     end
 
     it 'builds custom themes from config overrides' do

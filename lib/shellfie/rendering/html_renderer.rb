@@ -49,7 +49,8 @@ module Shellfie
           <script>
             document.querySelector('button').addEventListener('click', () => {
               const root = document.documentElement;
-              root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+              const theme = root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+              root.dataset.theme = theme === 'dark' ? 'light' : 'dark';
             });
           </script>
         </body>
