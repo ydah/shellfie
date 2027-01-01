@@ -28,6 +28,7 @@
 ### Changed
 
 - Load the YAML parser and MiniMagick only when they are needed, which takes about 40% less time for small SVG, HTML, and text output of `--text` and for commands such as `version`.
+- Read recordings of full-screen programs with about 40% less CPU time.
 - Draw several animation frames in one ImageMagick run, which takes about half the time for long animations.
 - Keep animation frames as plain pixels while they fit in 512 MB of temporary files, and choose GIF colors from fewer pixels, which roughly halves the CPU time of animations.
 - Draw neighbouring Japanese and other fallback characters together, which makes long text in those scripts several times faster to render.
@@ -64,6 +65,7 @@
 - Draw box and block characters to the edges of their cells, so that tables and progress bars have no gaps.
 - Draw dashed and diagonal lines and braille characters without gaps too, and without a font that has them.
 - Draw the arrows of Powerline prompts without a patched font.
+- Reset colors for sequences with empty fields, such as `ESC [ ; 1 m`, which kept the earlier color.
 - Show boxes that programs draw with the line drawing character set in `run --`, `generate --text`, and `output`.
 - Fix ImageMagick timeouts for tall or high-scale images and long animations.
 - Fix lost indentation, vertically shifted text, and expanded `%` and backslash sequences in raster output.

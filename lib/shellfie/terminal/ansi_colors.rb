@@ -62,14 +62,15 @@ module Shellfie
       def color_256(index)
         return nil unless index.is_a?(Integer) && index.between?(0, 255)
 
-        if index < 16
-          standard_colors[index]
-        elsif index < 232
-          color_cube(index - 16)
-        else
-          gray = ((index - 232) * 10) + 8
-          format('#%02x%02x%02x', gray, gray, gray)
-        end
+        (@colors_256 ||= {})[index] ||=
+          if index < 16
+            standard_colors[index]
+          elsif index < 232
+            color_cube(index - 16).freeze
+          else
+            gray = ((index - 232) * 10) + 8
+            format('#%02x%02x%02x', gray, gray, gray).freeze
+          end
       end
 
       def standard_colors

@@ -66,6 +66,13 @@ RSpec.describe Shellfie::Terminal::ANSIParser do
       expect(segments.first.underline).to be true
     end
 
+    it 'resets the style for empty fields' do
+      { ';1' => [nil, true], '1;' => [nil, false], ';' => [nil, false], ';4:3' => [nil, false], '1;32' => [:green, true] }.each do |codes, style|
+        segment = described_class.new.parse("\e[31m\e[#{codes}mtext").last
+        expect([segment.foreground, segment.bold]).to eq(style), codes
+      end
+    end
+
     it 'parses multiple segments' do
       segments = parser.parse("\e[31mRed\e[0m Normal \e[32mGreen\e[0m")
 

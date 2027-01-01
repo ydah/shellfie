@@ -130,24 +130,10 @@ module Shellfie
         @conceal = false
       end
 
+      # Programs change the style for almost every word, and keyword arguments take several times longer here.
       def segment_for(text)
-        Segment.new(
-          text: text,
-          foreground: @foreground,
-          background: @background,
-          bold: @bold,
-          italic: @italic,
-          underline: @underline,
-          underline_style: @underline_style,
-          underline_color: @underline_color,
-          dim: @dim,
-          reverse: @reverse,
-          strikethrough: @strikethrough,
-          overline: @overline,
-          blink: @blink,
-          conceal: @conceal,
-          link: @link
-        )
+        Segment.new(text, @foreground, @background, @bold, @italic, @underline, @underline_style, @underline_color, @dim, @reverse,
+                    @strikethrough, @overline, @blink, @conceal, @link)
       end
 
       def apply_underline_style(index)
@@ -220,9 +206,13 @@ module Shellfie
       end
 
       def sgr_codes(value)
-        value.split(';').flat_map do |field|
+        # An empty field means 0.
+        fields = value.split(';', -1)
+        return fields.map(&:to_i) unless value.include?(':')
+
+        fields.flat_map do |field|
           parts = field.split(':', -1)
-          next(field.empty? ? 0 : field.to_i) if parts.size == 1
+          next field.to_i if parts.size < 2
 
           code, mode = parts.values_at(0, 1).map(&:to_i)
           if code == 4 && parts.size == 2 && parts.last.match?(/\A[0-5]\z/)

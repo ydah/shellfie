@@ -17,8 +17,7 @@ module Shellfie
       :overline,
       :blink,
       :conceal,
-      :link,
-      keyword_init: true
+      :link
     )
   end
 end

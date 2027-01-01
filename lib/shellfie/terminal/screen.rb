@@ -13,10 +13,13 @@ module Shellfie
         [\x00-\x1a\x7f]|\X
       }mx
       MAX_PENDING_CONTROL_BYTES = 1_048_576
+      SGR = /\A\e\[[\d;:]*m\z/
       CONTINUATION = Object.new.freeze
+      # Full-screen programs write millions of characters, and one string for each of them keeps the GC busy.
+      ASCII = Array.new(128) { |code| code.chr(Encoding::UTF_8).freeze }.freeze
 
       Cell = Struct.new(:text, :style)
-      private_constant :Cell
+      private_constant :Cell, :ASCII
 
       attr_reader :row, :column, :rows, :columns
 
@@ -134,6 +137,7 @@ module Shellfie
       def apply_token(token)
         return write_ascii(token) if token.match?(/\A[ -~]+\z/)
         return apply_osc(token) if token.start_with?("\e]")
+        return apply_sgr(token[2...-1]) if token.match?(SGR)
 
         match = CSI.match(token)
         return apply_control_or_text(token) unless match
@@ -145,11 +149,15 @@ module Shellfie
         if command == 'm'
           return unless prefix.empty?
 
-          @ansi_parser.apply_sgr(params)
-          return update_style
+          return apply_sgr(params)
         end
 
         apply_csi(prefix, params, command)
+      end
+
+      def apply_sgr(params)
+        @ansi_parser.apply_sgr(params)
+        update_style
       end
 
       def apply_osc(token)
@@ -270,7 +278,7 @@ module Shellfie
       def write_cells(text)
         cells = @cells[@row]
         clear_wide_cell(@row, @column)
-        text.each_char do |char|
+        (text.ascii_only? ? ASCII.values_at(*text.bytes) : text.chars).each do |char|
           cells[@column] = Cell.new(char, @style)
           @column += 1
         end
