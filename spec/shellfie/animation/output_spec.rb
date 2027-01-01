@@ -144,9 +144,9 @@ RSpec.describe 'animation output support' do
         File.binwrite(path, Shellfie::Animation::FrameFile.rgba_header(40, 20) + (index.zero? || index == 5 ? black * 800 : pixels))
         [40, 20, 0, 0, path]
       end
-      stub_const('Shellfie::Animation::GIFPalette::MAX_REGION_PIXELS', 1_200)
+      stub_const('Shellfie::Animation::GIFPalette::MAX_SAMPLED_PIXELS', 1_200)
       palette = Shellfie::Animation::GIFPalette.new(config: Shellfie::Config.new, theme: Shellfie::Themes::Registry.resolve(Shellfie::Config.new))
-      # Only the first and last frames, which are black, are read as a whole.
+      # The lines are only in the changed regions, not in the first and last frames.
       images = [regions.first, regions.last].map { |region| { path: region.last } }
 
       path = palette.send(:write_global_palette, images, regions)

@@ -70,7 +70,7 @@ module Shellfie
           chrome_cache.cleanup
         end
       rescue MiniMagick::Error => e
-        raise RenderError.new("ImageMagick animation render failed: #{e.message}", category: :render)
+        raise Rendering::ImageMagickCommandBuilder.render_error(e, 'animation render')
       end
 
       private
@@ -234,7 +234,7 @@ module Shellfie
       def combine_to_webp(entries, output_path)
         write = ->(indexes, path) { write_images(entries, indexes, path, format: 'webp') }
         sizes = entries.map { |_delay, image| FrameFile.size(image[:path]) }.uniq
-        batch_size = [MAX_WEBP_BATCH_PIXELS / sizes.first.inject(:*), 4].max
+        batch_size = [MAX_WEBP_BATCH_PIXELS / sizes.first.inject(:*), 2].max
         return write.call(entries.each_index, output_path) if sizes.size > 1 || entries.size <= batch_size
 
         # Every part after the first one repeats the last image of the part before it.

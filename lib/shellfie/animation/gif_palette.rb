@@ -8,9 +8,9 @@ module Shellfie
   module Animation
     class GIFPalette
       SAMPLED_FRAMES = 4
-      MAX_REGION_PIXELS = 16_000_000
+      MAX_SAMPLED_PIXELS = 8_000_000
       SAMPLE_BATCH_SIZE = 8
-      private_constant :SAMPLED_FRAMES, :MAX_REGION_PIXELS, :SAMPLE_BATCH_SIZE
+      private_constant :SAMPLED_FRAMES, :MAX_SAMPLED_PIXELS, :SAMPLE_BATCH_SIZE
 
       # Yields batches of images to `map`, which can work on them in parallel.
       def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder, map: nil)
@@ -77,9 +77,9 @@ module Shellfie
         path
       end
 
-      # Regions share a number of pixels, because output that scrolls changes almost every pixel of every frame.
+      # Images share a number of pixels, because output that scrolls changes almost every pixel of every frame.
       def sample_step(region, regions)
-        (region[0] * region[1] / (MAX_REGION_PIXELS / regions.size.to_f)).ceil.clamp(1, region[0])
+        (region[0] * region[1] / (MAX_SAMPLED_PIXELS / regions.size.to_f)).ceil.clamp(1, region[0])
       end
 
       # Keeps every row and takes other columns from every region, so that thin lines are not missed.
@@ -99,9 +99,11 @@ module Shellfie
         whole, sampled = Array(regions).partition do |region|
           sample_step(region, regions) == 1 && region.last.end_with?('.pam') && FrameFile.rgba?(region.last)
         end
-        images = sampled_images(images, regions).map { |image| [[*regions&.first&.first(4), image[:path]], 1, 0] }
-        images.concat(sampled.each_with_index.map { |region, index| [region, sample_step(region, regions), index] })
-        batches = images.each_slice(SAMPLE_BATCH_SIZE).map { |batch| [batch, palette_path('.rgba')] }
+        frames = sampled_images(images, regions).map { |image| [*FrameFile.size(image[:path]), 0, 0, image[:path]] }
+        samples = [frames, sampled].zip([frames, regions]).flat_map do |group, all|
+          group.each_with_index.map { |region, index| [region, sample_step(region, all), index] }
+        end
+        batches = samples.each_slice(SAMPLE_BATCH_SIZE).map { |batch| [batch, palette_path('.rgba')] }
         @map.call(batches) do |batch, path|
           @command_builder.convert do |convert|
             batch.each { |region, step, index| region_sample(convert, region, step, index) }

@@ -43,7 +43,7 @@ module Shellfie
         send(render_method, lines, temporary_path, scale: scale, shadow: shadow, transparent: transparent)
       end
     rescue MiniMagick::Error => e
-      raise RenderError.new("ImageMagick render failed: #{e.message}", category: :render)
+      raise Rendering::ImageMagickCommandBuilder.render_error(e, 'render')
     end
 
     def estimate(scale: 1, shadow: true)

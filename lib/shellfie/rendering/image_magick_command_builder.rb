@@ -32,6 +32,18 @@ module Shellfie
           convert << background
         end
 
+        # Linux distributions limit the size of images and the memory for them.
+        def render_error(error, action)
+          limit = error.message[/width or height exceeds limit|cache resources exhausted/]
+          message = if limit
+                      "ImageMagick is not allowed to make an image of this size (#{limit}); use SVG, a smaller scale, or less " \
+                        'output, or raise the limits in its policy.xml'
+                    else
+                      "ImageMagick #{action} failed: #{error.message}"
+                    end
+          RenderError.new(message, category: :render)
+        end
+
         # Shadows and gradients have more precise colors, which would become a 16-bit file several times as large.
         def output(convert, path, format: nil)
           convert.depth 8

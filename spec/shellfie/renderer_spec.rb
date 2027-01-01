@@ -213,4 +213,19 @@ RSpec.describe Shellfie::Renderer do
       end
     end
   end
+
+  it 'explains images that are larger than ImageMagick allows' do
+    renderer = described_class.new(Shellfie::Config.new)
+    message = lambda do |error|
+      allow(renderer).to receive(:write_raster_image).and_raise(MiniMagick::Error, error)
+      Dir.mktmpdir { |dir| renderer.render(File.join(dir, 'a.png')) }
+    rescue Shellfie::RenderError => e
+      e.message
+    end
+
+    expect(message.call("`magick ...` failed: width or height exceeds limit `a' @ error/cache.c"))
+      .to start_with('ImageMagick is not allowed to make an image of this size (width or height exceeds limit); use SVG')
+    expect(message.call("cache resources exhausted `a.pam'")).to include('(cache resources exhausted)', 'policy.xml')
+    expect(message.call('other')).to eq('ImageMagick render failed: other')
+  end
 end
