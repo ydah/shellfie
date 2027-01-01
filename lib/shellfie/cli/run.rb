@@ -11,7 +11,7 @@ module Shellfie
       private
 
       def run_session(options)
-        option = %i[prompt head tail highlight line_numbers columns rows idle_time_limit].find { |name| options[name] }
+        option = %i[prompt head tail highlight line_numbers columns rows idle_time_limit framerate].find { |name| options[name] }
         raise ConfigError, "--#{option.to_s.tr('_', '-')} requires a command after --" if option
 
         capture_live_session(options, recording: false)
@@ -46,7 +46,7 @@ module Shellfie
         cast = %w[asciicast cast].include?(format)
         if (animate || cast) && !options.head && !options.tail
           recording = Program.recording(events, command: command, prompt: options.prompt, title: options.title,
-                                                idle_limit: options.idle_time_limit, **size)
+                                                idle_limit: options.idle_time_limit, framerate: options.framerate, **size)
           return write_session_cast(recording, path, format, options) if cast
 
           config = TextInput.play(recording, command: command, prompt: options.prompt, theme: options.theme, font: font_overrides(options))
@@ -117,7 +117,8 @@ module Shellfie
         input = @args.shift
         raise ConfigError, 'Cassette file is required' unless input
 
-        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, from: options.from, to: options.to)
+        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, framerate: options.framerate,
+                                                from: options.from, to: options.to)
         resolved = resolve_session_outputs([], base_dir: Dir.pwd, options: options)
         preflight_session_artifacts(resolved, nil, nil, options: options, input_path: input)
         render_session_outputs(session, [], base_dir: Dir.pwd, theme: options.theme || 'macos', render: {},

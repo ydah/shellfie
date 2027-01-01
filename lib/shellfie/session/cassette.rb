@@ -42,10 +42,10 @@ module Shellfie
         raise ParseError, "Invalid cassette: #{e.message}"
       end
 
-      def self.parse(content, idle_limit: nil, from: nil, to: nil)
+      def self.parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil)
         text = content.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
         if Terminal::Asciicast.recording?(text)
-          raw = Terminal::Asciicast.parse(text, idle_limit: idle_limit, from: from, to: to)
+          raw = Terminal::Asciicast.parse(text, idle_limit: idle_limit, framerate: framerate, from: from, to: to)
           validate(raw.merge(version: 1))
           return raw
         end
@@ -54,7 +54,9 @@ module Shellfie
         validate(raw)
         events = raw[:events] || []
         events = Terminal::Asciicast.limit_idle(events, idle_limit) if idle_limit
-        raw.merge(events: Terminal::Asciicast.clip(events, from, to))
+        events = Terminal::Asciicast.clip(events, from, to)
+        events = Terminal::Asciicast.merge_frames(events.select { |event| event.fetch(:visible, true) }, 1.0 / framerate) if framerate
+        raw.merge(events: events)
       end
 
       def self.validate(raw)

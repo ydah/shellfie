@@ -199,7 +199,7 @@ module Shellfie
             session_output_options(opts, options)
             line_options(opts, options, 'COMMAND') unless record
             size_options(opts, options) unless record
-            idle_option(opts, options) unless record
+            pace_options(opts, options) unless record
             opts.on('--cassette PATH', 'Write an offline replay cassette') { |path| options.cassette = path }
             opts.on('--yaml PATH', 'Write an editable compose recording') { |path| options.yaml = path } if record
           end
@@ -209,7 +209,7 @@ module Shellfie
           ::OptionParser.new do |opts|
             opts.banner = 'Usage: shellfie replay SESSION.json|RECORDING.cast [options]'
             session_output_options(opts, options)
-            idle_option(opts, options)
+            pace_options(opts, options)
             { from: 'Start', to: 'Stop' }.each do |name, verb|
               opts.on("--#{name} SECONDS", Float, "#{verb} at this time of the recording") do |value|
                 raise ValidationError, "#{name} must not be negative" if value.negative?
@@ -220,7 +220,10 @@ module Shellfie
           end
         end
 
-        def idle_option(opts, options)
+        def pace_options(opts, options)
+          opts.on('--framerate FPS', Integer, 'Show at most FPS frames in a second, which makes smaller files') do |value|
+            options.framerate = parse_framerate(value)
+          end
           opts.on('--idle-time-limit SECONDS', Float, 'Shorten pauses longer than SECONDS') do |value|
             raise ValidationError, 'idle time limit must be positive' unless value.positive?
 

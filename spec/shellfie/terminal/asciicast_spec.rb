@@ -81,6 +81,22 @@ RSpec.describe Shellfie::Terminal::Asciicast do
     expect(session.render_config(theme: 'macos', animated: true).frames.size).to be <= 451
   end
 
+  it 'joins output faster than a frame rate in recordings and cassettes' do
+    output = Array.new(20) { |index| [index * 0.1, 'o', "#{index} "] }
+    cassette = { version: 1, title: 'Demo', columns: 80, rows: 3, captures: {}, exit_status: 0,
+                 events: output.map { |_time, _kind, text| { text: text, delay: 0.1, visible: true } }
+                               .insert(5, { text: 'secret', delay: 9, visible: false }) }
+
+    { 10 => 20, 5 => 10, 1 => 2 }.each do |framerate, frames|
+      [read(header.merge(width: 80), *output, [2.0, 'o', ''], framerate: framerate), read(cassette, framerate: framerate)].each do |session|
+        events = session.events.reject { |event| event[:delay].zero? }
+        expect(events.size).to eq(frames), framerate.to_s
+        expect(events.sum { |event| event[:delay] }).to be_within(0.001).of(2)
+        expect(session.screen.lines).to eq([(0..19).to_a.join(' ')])
+      end
+    end
+  end
+
   it 'uses fewer frames when full screens would exceed the character limit' do
     output = Array.new(1_000) { |index| [index * 0.1, 'o', "#{index} #{'x' * 90}\r\n"] }
     session = read(header.merge(width: 100, height: 200), *output)

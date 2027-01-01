@@ -35,7 +35,7 @@ module Shellfie
         false
       end
 
-      def parse(content, idle_limit: nil, from: nil, to: nil)
+      def parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil)
         header, *records = version1(content) || parse_lines(content)
         raise TypeError, 'events must be arrays' unless records.all?(Array)
 
@@ -50,7 +50,7 @@ module Shellfie
         events = clip(events, from, to)
         status = records.reverse.find { |_time, kind, _data| kind == 'x' }&.last
         { columns: columns, rows: rows, title: (header['title'] || 'Terminal Session').to_s,
-          events: fit_frames(events, columns, rows), exit_status: status && Integer(status) }
+          events: fit_frames(events, columns, rows, framerate: framerate), exit_status: status && Integer(status) }
       rescue JSON::ParserError, KeyError, IndexError, TypeError, NoMethodError, ArgumentError => e
         raise ParseError, "Invalid asciicast recording: #{e.message}"
       end
@@ -121,12 +121,14 @@ module Shellfie
       end
 
       # Uses fewer frames until the screens of a busy recording fit the character limit for sessions.
-      def fit_frames(events, columns, rows, limit: Config::DEFAULTS[:limits][:max_characters])
+      def fit_frames(events, columns, rows, limit: Config::DEFAULTS[:limits][:max_characters], framerate: nil)
+        seconds = events.sum { |event| event[:delay] }
+        shortest = framerate ? 1.0 / framerate : MIN_FRAME_SECONDS
         frames = MAX_FRAMES
-        fitted = counted = count_characters(merge_frames(events, frames), columns, rows)
+        fitted = counted = count_characters(merge_frames(events, [shortest, seconds / frames].max), columns, rows)
         while frames > 1 && (characters = fitted.sum { |event| event[:characters] }) > limit
           frames = [(frames * 0.9 * limit / characters).floor, 1].max
-          fitted = merge_frames(counted, frames)
+          fitted = merge_frames(counted, [shortest, seconds / frames].max)
         end
         fitted.map { |event| event.reject { |key, _value| key == :characters } }
       end
@@ -140,12 +142,11 @@ module Shellfie
         end
       end
 
-      # Joins output that arrives faster than a frame can show, widening the frame only for very long recordings.
-      def merge_frames(events, frames)
-        interval = [MIN_FRAME_SECONDS, events.sum { |event| event[:delay] } / frames].max
+      # Joins output that arrives faster than one frame after each interval in seconds can show.
+      def merge_frames(events, interval)
         events.each_with_object([]) do |event, merged|
           last = merged.last
-          if last && last[:delay] < interval
+          if last && last[:delay] < interval - 0.0005
             merged[-1] = event.merge(text: last[:text] + event[:text], delay: last[:delay] + event[:delay])
           else
             merged << event
