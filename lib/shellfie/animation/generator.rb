@@ -30,8 +30,8 @@ module Shellfie
       # Plain pixels are faster than PNG, but take 4 bytes each on the disk.
       MAX_RAW_BYTES = 512 * 1024 * 1024
       # ImageMagick keeps every image that it reads, with about 16 bytes for each pixel.
-      MAX_GIF_BATCH_PIXELS = 8_000_000
-      MAX_WEBP_BATCH_PIXELS = 16_000_000
+      MAX_GIF_BATCH_PIXELS = 4_000_000
+      MAX_WEBP_BATCH_PIXELS = 8_000_000
       VIDEO_FORMATS = %w[mp4 webm].freeze
       # Videos repeat every frame until the next one, which takes much less time than drawing frames.
       VIDEO_FRAMES_PER_RENDER_FRAME = 10
@@ -206,7 +206,7 @@ module Shellfie
         return combine_to_webp(entries, output_path) if format == 'webp'
 
         regions = changed_regions(entries) if format == 'gif'
-        palette = GIFPalette.new(config: config, theme: theme) if format == 'gif'
+        palette = GIFPalette.new(config: config, theme: theme, map: method(:map_in_threads)) if format == 'gif'
         write = lambda do |indexes, path|
           write_images(entries, indexes, path, format: format, palette: palette, regions: regions)
         end

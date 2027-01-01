@@ -9,12 +9,15 @@ module Shellfie
     class GIFPalette
       SAMPLED_FRAMES = 4
       MAX_REGION_PIXELS = 16_000_000
-      private_constant :SAMPLED_FRAMES, :MAX_REGION_PIXELS
+      SAMPLE_BATCH_SIZE = 8
+      private_constant :SAMPLED_FRAMES, :MAX_REGION_PIXELS, :SAMPLE_BATCH_SIZE
 
-      def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder)
+      # Yields batches of images to `map`, which can work on them in parallel.
+      def initialize(config:, theme:, command_builder: Rendering::ImageMagickCommandBuilder, map: nil)
         @config = config
         @theme = theme
         @command_builder = command_builder
+        @map = map || ->(batches, &block) { batches.map { |batch| block.call(*batch) } }
         @temporary_files = []
       end
 
@@ -96,13 +99,16 @@ module Shellfie
         whole, sampled = Array(regions).partition do |region|
           sample_step(region, regions) == 1 && region.last.end_with?('.pam') && FrameFile.rgba?(region.last)
         end
-        raw = palette_path('.rgba')
-        @command_builder.convert do |convert|
-          sampled_images(images, regions).each { |image| convert << image[:path] }
-          sampled.each_with_index { |region, index| region_sample(convert, region, sample_step(region, regions), index) }
-          @command_builder.output(convert, raw, format: 'rgba')
+        images = sampled_images(images, regions).map { |image| [[*regions&.first&.first(4), image[:path]], 1, 0] }
+        images.concat(sampled.each_with_index.map { |region, index| [region, sample_step(region, regions), index] })
+        batches = images.each_slice(SAMPLE_BATCH_SIZE).map { |batch| [batch, palette_path('.rgba')] }
+        @map.call(batches) do |batch, path|
+          @command_builder.convert do |convert|
+            batch.each { |region, step, index| region_sample(convert, region, step, index) }
+            @command_builder.output(convert, path, format: 'rgba')
+          end
         end
-        palette_path('.pam').tap { |path| FrameFile.pack(whole.map(&:last), path, raw: raw) }
+        palette_path('.pam').tap { |path| FrameFile.pack(batches.map(&:last), whole.map(&:last), path) }
       end
 
       # Changed regions hold every color; whole frames keep the weight of colors that stay on screen.

@@ -29,14 +29,14 @@ module Shellfie
       end
 
       # Puts raw pixels and the pixels of RGBA files one after another in a square, and repeats the last pixel to fill it.
-      def pack(paths, output, raw:)
-        lengths = [File.size(raw), *paths.map { |path| size(path).inject(:*) * 4 }]
+      def pack(raw, paths, output)
+        lengths = [*raw.map { |path| File.size(path) }, *paths.map { |path| size(path).inject(:*) * 4 }]
         width = Math.sqrt(lengths.sum / 4).ceil
         height = (lengths.sum / 4.0 / width).ceil
         File.open(output, 'wb') do |file|
           file << rgba_header(width, height)
-          [raw, *paths].zip(lengths) { |path, length| IO.copy_stream(path, file, length, File.size(path) - length) }
-          file << (pixels([raw, *paths].last, 4) * ((width * height) - (lengths.sum / 4)))
+          [*raw, *paths].zip(lengths) { |path, length| IO.copy_stream(path, file, length, File.size(path) - length) }
+          file << (pixels([*raw, *paths].last, 4) * ((width * height) - (lengths.sum / 4)))
         end
       end
     end

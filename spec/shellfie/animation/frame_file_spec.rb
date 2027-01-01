@@ -12,7 +12,7 @@ RSpec.describe Shellfie::Animation::FrameFile do
       end
       packed = File.join(dir, 'packed.pam')
       raw = File.join(dir, 'raw').tap { |path| File.binwrite(path, 'cccc') }
-      described_class.pack(paths, packed, raw: raw)
+      described_class.pack([raw], paths, packed)
 
       expect(described_class.size(packed)).to eq([4, 3])
       expect(described_class).to be_rgba(packed)

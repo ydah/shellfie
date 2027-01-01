@@ -8,9 +8,11 @@ module Shellfie
   module Animation
     # Finds the part of each frame that differs from the frame before it.
     module ChangedRegions
-      BATCH_SIZE = 8
+      # ImageMagick keeps every image that it reads.
+      MAX_BATCH_PIXELS = 8_000_000
+      MAX_BATCH_SIZE = 8
       OPAQUE = /\A(?:...\xFF)*+\z/mn.freeze
-      private_constant :BATCH_SIZE, :OPAQUE
+      private_constant :MAX_BATCH_PIXELS, :MAX_BATCH_SIZE, :OPAQUE
 
       class << self
         # Yields batches of frame indexes to run in parallel; returns [width, height, x, y, image] for every frame,
@@ -19,7 +21,7 @@ module Shellfie
           width, height = sizes = FrameFile.size(paths.first)
           return unless paths.all? { |path| FrameFile.size(path) == sizes }
 
-          batches = (1...paths.size).each_slice(BATCH_SIZE).to_a
+          batches = (1...paths.size).each_slice((MAX_BATCH_PIXELS / (width * height)).clamp(1, MAX_BATCH_SIZE)).to_a
           regions = map.call(batches) { |*indexes| compare(paths, indexes, width, height) }
           regions = [[width, height, 0, 0, paths.first], *regions.flatten(1)]
           regions unless regions.include?(nil)
