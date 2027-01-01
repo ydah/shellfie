@@ -43,11 +43,14 @@ module Shellfie
 
       # Redacts the events of a recording, and the screens that some of them have.
       def events(events)
-        visible = events.select { |event| event.fetch(:visible, true) }
-        visible.zip(apply(visible.map { |event| event[:text].to_s })).map do |event, text|
-          redacted = event.merge(text: text)
-          event[:screen] ? redacted.merge(screen: apply([event[:screen].join("\n")]).first.split("\n", -1)) : redacted
+        texts = events.map { |event| event.fetch(:visible, true) ? event[:text].to_s : '' }
+        events.zip(apply(texts)).map do |event, text|
+          event.merge(text: text, **(event[:screen] ? { screen: screen(event[:screen]) } : {}))
         end
+      end
+
+      def screen(lines)
+        apply([lines.join("\n")]).first.split("\n", -1)
       end
 
       private

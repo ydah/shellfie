@@ -36,7 +36,8 @@ RSpec.describe Shellfie::Terminal::Redaction do
     redaction = described_class.new([/hunter2/, /absent/])
     events = [{ text: 'hunt', delay: 1, screen: ['hunter2', '', 'x'] }, { text: 'no', visible: false }, { text: 'er2', delay: 2 }]
 
-    expect(redaction.events(events)).to eq([{ text: '****', delay: 1, screen: ['*******', '', 'x'] }, { text: '***', delay: 2 }])
+    expect(redaction.events(events)).to eq([{ text: '****', delay: 1, screen: ['*******', '', 'x'] }, { text: '', visible: false },
+                                            { text: '***', delay: 2 }])
     expect(redaction.unused).to eq([/absent/])
     expect(redaction.events([])).to eq([])
   end

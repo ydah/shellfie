@@ -15,6 +15,7 @@ require 'tmpdir'
 require 'shellwords'
 require_relative '../errors'
 require_relative '../session'
+require_relative '../terminal/redaction'
 require_relative '../terminal/text_metrics'
 
 module Shellfie
@@ -22,6 +23,7 @@ module Shellfie
     class Runner
       MAX_OUTPUT_BYTES = 10 * 1_048_576
       REGEXP_TIMEOUT = 0.1
+      SESSION_REDACTION_TIMEOUT = 10
       MAX_GOLDEN_BYTES = 1_048_576
       INCOMPLETE_UTF8 = /(?:[\xc2-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf4][\x80-\xbf]{0,2})\z/n
       KEYS = {
@@ -63,7 +65,7 @@ module Shellfie
           execute_step(step)
           raise_reader_error
         end
-        @session
+        redacted_session
       end
 
       private
@@ -96,7 +98,7 @@ module Shellfie
           'TERM' => 'xterm-256color', 'LANG' => 'C.UTF-8', 'TZ' => 'UTC', 'HISTFILE' => '/dev/null',
           'PATH' => ENV.fetch('PATH', ''), 'HOME' => (@session_home = Dir.mktmpdir('shellfie-home')), 'TMPDIR' => Dir.tmpdir
         }.merge(terminal[:env].transform_keys(&:to_s))
-        env['PS1'] = "#{terminal[:prompt]}\e]9;#{@prompt_marker}\a"
+        env['PS1'] = "#{terminal[:prompt]}#{invisible(prompt_end)}"
         env
       end
 
@@ -137,8 +139,9 @@ module Shellfie
 
       def prepare_capture_offsets
         @prompt_wait_offset = 0
-        wait_for_first_prompt
+        @prompt_seen = wait_for_first_prompt
         wait_for_quiet(0.1)
+        @first_prompt = buffer_from(0)[/[^\n]*\z/] if @prompt_seen
         clear_buffer
         @recorded_offset = 0
         @prompt_wait_offset = 0
@@ -314,7 +317,7 @@ module Shellfie
 
       def pause(value)
         delay = parse_duration(value)
-        @session.record('', delay: delay, visible: @visible)
+        record('', delay: delay, visible: @visible)
         sleep(delay)
       end
 
@@ -338,7 +341,7 @@ module Shellfie
 
         text, status = finish_command(start, timeout: step_timeout(step))
         @recorded_offset = buffer_size
-        @session.record(redact(text), delay: 0.1, visible: @visible && visible, status: status)
+        record(text, delay: 0.1, visible: @visible && visible, status: status)
       end
 
       def command_in_directory(command, directory)
@@ -350,7 +353,7 @@ module Shellfie
       def record_async_command(start, visible:)
         wait_for_quiet(0.03)
         text, @recorded_offset = buffer_snapshot_from(start)
-        @session.record(redact(text), delay: 0.03, visible: @visible && visible)
+        record(text, delay: 0.03, visible: @visible && visible)
       end
 
       def type(text, step)
@@ -363,7 +366,7 @@ module Shellfie
         end
         wait_for_quiet(0.03)
         typed, @recorded_offset = buffer_snapshot_from(start)
-        @session.record(redact(typed), delay: delay * Terminal::TextMetrics.graphemes(text).size, visible: @visible)
+        record(typed, delay: delay * Terminal::TextMetrics.graphemes(text).size, visible: @visible)
       end
 
       def key(name, step)
@@ -411,22 +414,53 @@ module Shellfie
       def record_finished_key_command(start, step)
         text, status = finish_command(start, timeout: step_timeout(step))
         @recorded_offset = buffer_size
-        @session.record(redact(text), delay: 0.1, visible: @visible, status: status)
+        record(text, delay: 0.1, visible: @visible, status: status)
       end
 
       def record_key_output(start, delay:)
         text, @recorded_offset = buffer_snapshot_from(start)
-        @session.record(redact(text), delay: delay, visible: @visible)
+        record(text, delay: delay, visible: @visible)
       end
 
-      def finish_command(start, timeout:, marker_prefix: '')
+      def finish_command(start, timeout:)
         marker = "__SF_#{SecureRandom.hex(6)}__"
-        marker_command = "#{marker_prefix}printf '\\n#{marker}:%s\\n' \"$?\""
+        marker_command = "printf '\\n#{marker}:%s\\n' \"$?\""
         @slave.write("#{marker_command}\n")
         match = wait_for(/#{Regexp.escape(marker)}:(\d+)/, timeout: timeout, offset: start)
-        text = buffer_from(start)[0...match.begin(0)]
-        text = text.gsub(marker_command, '')
-        [text, match[1].to_i]
+        wait_for_next_prompt(start + match.pre_match.bytesize)
+        [without_marker_command(match.pre_match, marker_command), match[1].to_i]
+      end
+
+      # The shell shows the marker command after a prompt, in several lines when it is long. While a program still runs,
+      # the terminal shows the command at once.
+      def without_marker_command(text, command)
+        prompt = text.rindex(prompt_end)
+        prompt ? text[0...prompt].gsub("#{command}\r\n", '') : text.gsub(command, '')
+      end
+
+      # The output before the marker already ends with a prompt, so this one must not become a part of the next step.
+      def wait_for_next_prompt(offset)
+        wait_for(/#{Regexp.escape(prompt_end)}/, timeout: 1, offset: offset) if @prompt_seen
+      rescue ExecutionError
+        @prompt_seen = false
+      end
+
+      # Shells count the width of the prompt to wrap long commands. Only Bash, which can also be `sh`, knows \[ and \].
+      def invisible(text)
+        return "%{#{text}%}" if File.basename(terminal[:shell]) == 'zsh'
+
+        "${BASH_VERSION:+\\[}#{text}${BASH_VERSION:+\\]}"
+      end
+
+      def prompt_end
+        "\e]9;#{@prompt_marker}\a"
+      end
+
+      # The first visible step starts with the prompt that the shell showed when it started.
+      def record(text, delay:, visible:, status: nil)
+        prompt = visible ? @first_prompt.to_s : ''
+        @first_prompt = nil if visible
+        @session.record(redact(prompt + text), delay: delay, visible: visible, status: status)
       end
 
       def wait_condition(value, timeout:)
@@ -449,7 +483,7 @@ module Shellfie
       end
 
       def wait_for_prompt(timeout)
-        marker = Regexp.escape("\e]9;#{@prompt_marker}\a")
+        marker = Regexp.escape(prompt_end)
         pattern = %r{#{marker}(?:\e\[[0-9;?]*[ -/]*[@-~])*\z}
         wait_for(pattern, timeout: timeout, offset: @prompt_wait_offset, prompt: true)
       end
@@ -458,7 +492,7 @@ module Shellfie
         start = @recorded_offset
         text, status = finish_command(start, timeout: timeout)
         @recorded_offset = buffer_size
-        @session.record(redact(text), delay: 0.1, visible: @visible, status: status)
+        record(text, delay: 0.1, visible: @visible, status: status)
       end
 
       def wait_for_stable(seconds, timeout:)
@@ -702,10 +736,23 @@ module Shellfie
       end
 
       def redact(text)
-        clean = @prompt_marker ? text.to_s.gsub("\e]9;#{@prompt_marker}\a", '') : text.to_s
+        clean = @prompt_marker ? text.to_s.gsub(prompt_end, '') : text.to_s
         clean = clean.gsub(@session_home, '~') if @session_home
         @redactions.reduce(clean) do |result, pattern|
           with_regexp_timeout { result.gsub(pattern, '[REDACTED]') }
+        end
+      end
+
+      # Covers what `redact` cannot find, because its style changes in between or several steps print it.
+      def redacted_session
+        return @session if @redactions.empty?
+
+        redaction = Terminal::Redaction.new(@redactions)
+        with_regexp_timeout(SESSION_REDACTION_TIMEOUT) do
+          Recording.new(columns: terminal[:columns], rows: terminal[:rows], title: @config.title,
+                        events: redaction.events(@session.events),
+                        captures: @session.captures.transform_values { |lines| redaction.screen(lines) },
+                        exit_status: @session.exit_status)
         end
       end
 
@@ -739,7 +786,7 @@ module Shellfie
         text, finish = buffer_snapshot_from(@recorded_offset)
         return if finish <= @recorded_offset
 
-        @session.record(redact(text), delay: 0.03, visible: @visible)
+        record(text, delay: 0.03, visible: @visible)
         @recorded_offset = finish
       end
 

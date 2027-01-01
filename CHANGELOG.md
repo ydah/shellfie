@@ -57,6 +57,8 @@
 
 ### Fixed
 
+- Show the prompt before every visible command of a session, without blank lines or internal commands in between, also in narrow terminals. Text goldens of sessions may need an update.
+- Redact text of sessions also when its style changes in between or several steps print it.
 - Keep SVG files valid when the text contains characters that XML forbids.
 - Remove the other half of a wide character that a widened emoji covers.
 - Use the bright colors of `one_dark`, `solarized_dark`, and `catppuccin_mocha` instead of the ones of the window theme.

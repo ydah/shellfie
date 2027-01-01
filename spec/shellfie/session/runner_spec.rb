@@ -53,6 +53,72 @@ unless Gem.win_platform?
       expect(session.captures['done']).not_to be_empty
     end
 
+    %w[sh bash zsh dash ksh].each do |shell|
+      it "shows a prompt before every visible command like a terminal with #{shell}" do
+        path = ENV.fetch('PATH').split(File::PATH_SEPARATOR).map { |directory| File.join(directory, shell) }.find { |file| File.executable?(file) }
+        skip "#{shell} is not installed" unless path
+
+        config = Shellfie::Session::Config.new(
+          {
+            version: 2,
+            terminal: { shell: path, columns: 30, rows: 20, timeout: 5, prompt: '$ ' },
+            steps: [
+              { run: 'echo setup' },
+              { run: 'echo one', visibility: 'visible' },
+              { run: 'echo hidden' },
+              { type: 'echo two; echo a-long-argument', speed: '1000cps' },
+              { key: 'enter' },
+              { type: 'sleep 0.2; echo late', speed: '1000cps' },
+              { key: 'enter', async: true },
+              { wait: { exit: true, timeout: '5s' } },
+              { run: 'false', visibility: 'visible' }
+            ]
+          }
+        )
+
+        session = described_class.new(config).run
+
+        expect(session.screen.lines.map(&:rstrip).join("\n")).to eq(<<~SCREEN.chomp)
+          $ echo one
+          one
+          $ echo two; echo a-long-argume
+          nt
+          two
+          a-long-argument
+          $ sleep 0.2; echo late
+          late
+          $ false
+          $
+        SCREEN
+        expect(session.exit_status).to eq(1)
+      end
+    end
+
+    it 'redacts text whose style changes, or that several steps print' do
+      config = Shellfie::Session::Config.new(
+        {
+          version: 2,
+          terminal: { shell: '/bin/sh', columns: 80, rows: 10, timeout: 5 },
+          redact: ['hunter2'],
+          steps: [
+            { run: "printf 'a h\\165n\\033[31mter2\\033[0m b\\n'", visibility: 'visible' },
+            { capture: 'styled' },
+            { type: "printf 'h\\165n'; sleep 0.4; printf 't\\145r2 c'", speed: '1000cps' },
+            { key: 'enter', async: true },
+            { wait: { screen: 'hun', timeout: '2s' } },
+            { wait: { exit: true, timeout: '2s' } }
+          ]
+        }
+      )
+
+      session = described_class.new(config).run
+
+      expect(session.captures['styled'].join("\n")).to include("a ***\e[31m****\e[0m b")
+      expect(session.screen.to_s).to include('a ******* b', ' c')
+      expect(session.screen.to_s.lines.grep_v(/printf/).join).not_to match(/hun|ter2/)
+      expect(session.exit_status).to eq(0)
+    end
+
     it 'waits on live asynchronous output and then collects the exit status' do
       config = Shellfie::Session::Config.new(
         {
