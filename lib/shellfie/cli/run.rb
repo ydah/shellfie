@@ -117,9 +117,10 @@ module Shellfie
         input = @args.shift
         raise ConfigError, 'Cassette file is required' unless input
 
-        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, framerate: options.framerate,
-                                                from: options.from, to: options.to)
         resolved = resolve_session_outputs([], base_dir: Dir.pwd, options: options)
+        still = resolved.none? { |_path, format, output| output[:animate] || %w[asciicast cast].include?(format) }
+        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, framerate: options.framerate,
+                                                from: options.from, to: options.to, still: still)
         preflight_session_artifacts(resolved, nil, nil, options: options, input_path: input)
         render_session_outputs(session, [], base_dir: Dir.pwd, theme: options.theme || 'macos', render: {},
                                             options: options, resolved: resolved)

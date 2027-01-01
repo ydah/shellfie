@@ -35,7 +35,8 @@ module Shellfie
         false
       end
 
-      def parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil)
+      # Still images only need the last screen, so `still` joins the whole output.
+      def parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil, still: false)
         header, *records = version1(content) || parse_lines(content)
         raise TypeError, 'events must be arrays' unless records.all?(Array)
 
@@ -48,9 +49,10 @@ module Shellfie
         idle_limit ||= header['idle_time_limit']
         events = limit_idle(events, Float(idle_limit)) if idle_limit
         events = clip(events, from, to)
+        events = still ? join_events(events) : fit_frames(events, columns, rows, framerate: framerate)
         status = records.reverse.find { |_time, kind, _data| kind == 'x' }&.last
         { columns: columns, rows: rows, title: (header['title'] || 'Terminal Session').to_s,
-          events: fit_frames(events, columns, rows, framerate: framerate), exit_status: status && Integer(status) }
+          events: events, exit_status: status && Integer(status) }
       rescue JSON::ParserError, KeyError, IndexError, TypeError, NoMethodError, ArgumentError => e
         raise ParseError, "Invalid asciicast recording: #{e.message}"
       end
@@ -118,6 +120,10 @@ module Shellfie
           following = output[index + 1]&.first || clock
           { text: text, delay: [following - time, 0.0].max, visible: true }
         end
+      end
+
+      def join_events(events)
+        [{ text: events.map { |event| event[:text] }.join, delay: events.sum { |event| event[:delay] }, visible: true }]
       end
 
       # Uses fewer frames until the screens of a busy recording fit the character limit for sessions.

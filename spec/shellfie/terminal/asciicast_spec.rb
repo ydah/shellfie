@@ -97,6 +97,18 @@ RSpec.describe Shellfie::Terminal::Asciicast do
     end
   end
 
+  it 'joins the output for still images, which show the same screen' do
+    output = Array.new(30) { |index| [index * 0.5, 'o', "\e[3#{index % 8}m#{index}\r\n\e[A#{'x' * (index % 7)}\n"] }
+
+    [{}, { to: 7.2 }, { from: 3, to: 9, idle_limit: 0.2 }].each do |options|
+      still = read(header, *output, still: true, **options)
+      frames = read(header, *output, **options)
+      expect(still.events.size).to eq(1)
+      expect(still.screen.render_lines).to eq(frames.screen.render_lines)
+      expect(still.events.first[:delay]).to be_within(0.001).of(frames.events.sum { |event| event[:delay] })
+    end
+  end
+
   it 'uses fewer frames when full screens would exceed the character limit' do
     output = Array.new(1_000) { |index| [index * 0.1, 'o', "#{index} #{'x' * 90}\r\n"] }
     session = read(header.merge(width: 100, height: 200), *output)
