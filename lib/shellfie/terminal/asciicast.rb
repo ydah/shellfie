@@ -18,10 +18,12 @@ module Shellfie
       def dump(columns:, rows:, title:, events:)
         header = { version: 2, width: columns, height: rows, title: title, env: { 'TERM' => 'xterm-256color' } }
         elapsed = 0.0
-        lines = events.map do |event|
-          line = [elapsed.round(6), 'o', event[:text]]
+        lines = events.flat_map do |event|
+          time = elapsed.round(6)
           elapsed += event[:delay]
-          line
+          output = event[:text].split(Screen::SIZE).each_with_index.map { |part, index| [time, index.odd? ? 'r' : 'o', part] }
+          output = output.reject { |_time, kind, part| kind == 'o' && part.empty? }
+          output.empty? ? [[time, 'o', '']] : output
         end
         lines << [elapsed.round(6), 'o', ''] if events.any? && events.last[:delay].positive?
         [header, *lines].map { |line| "#{JSON.generate(line)}\n" }.join
@@ -46,6 +48,7 @@ module Shellfie
         columns, rows = largest_size(size, records)
         raise ArgumentError, 'invalid terminal size' unless columns.between?(1, 500) && rows.between?(1, 200)
 
+        records = [[0, 'r', size.join('x')], *records] if records.any? { |_time, kind, _data| kind == 'r' }
         events = output_events(records, relative: relative)
         events = redaction.events(events) if redaction
         idle_limit ||= header['idle_time_limit']
@@ -105,7 +108,6 @@ module Shellfie
         end
       end
 
-      # ponytail: draws resized recordings on their largest screen; resize the emulator if that looks wrong.
       def largest_size(size, records)
         sizes = records.filter_map { |_time, kind, data| data.split('x').map { |value| Integer(value) } if kind == 'r' }
         [size, *sizes].transpose.map(&:max)
@@ -117,7 +119,10 @@ module Shellfie
           clock = relative ? clock + Float(time) : Float(time)
           raise ArgumentError, 'invalid event time' unless clock.finite?
 
-          [clock, String(data)] if kind == 'o'
+          case kind
+          when 'o' then [clock, String(data)]
+          when 'r' then [clock, Screen.resize_sequence(*data.split('x').map { |value| Integer(value) })]
+          end
         end
         output.unshift([0.0, '']) if output.any? && output.first.first.positive?
         output.each_with_index.map do |(time, text), index|

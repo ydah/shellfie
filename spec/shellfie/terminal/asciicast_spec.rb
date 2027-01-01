@@ -28,8 +28,22 @@ RSpec.describe Shellfie::Terminal::Asciicast do
     session = read({ version: 3, term: { cols: 10, rows: 2 } }, '# note', [0.0, 'o', 'a'], [1.0, 'r', '30x1'],
                    [0.5, 'o', 'b'], [0.25, 'x', '3'])
 
-    expect(session.events.map { |event| event.values_at(:text, :delay) }).to eq([['a', 1.5], ['b', 0.25]])
+    resize = Shellfie::Terminal::Screen.method(:resize_sequence)
+    expect(session.events.map { |event| event.values_at(:text, :delay) })
+      .to eq([["#{resize.call(10, 2)}a", 1.0], [resize.call(30, 1), 0.5], ['b', 0.25]])
     expect(session.to_h).to include(columns: 30, rows: 2, exit_status: 3)
+  end
+
+  it 'draws every part of a recording at the size that the terminal had then, and writes the sizes again' do
+    session = read(header.merge(width: 5, height: 2), [0, 'o', "abcdefg\r\n1"], [1, 'r', '8x3'], [1.5, 'o', "\r\nabcdefg"],
+                   [2, 'r', '4x2'], [3, 'o', "\r\nsecret"], redaction: Shellfie::Terminal::Redaction.new([/secret/]))
+    screens = ->(recording) { recording.render_config(theme: 'macos', animated: true).frames.map { |frame| [frame.screen, frame.delay] } }
+
+    expect(screens.call(session)).to eq([[%w[fg 1], 1000], [%w[fg 1], 500], [%w[fg 1 abcdefg], 500], [%w[1 abcd], 1000], [%w[**** **], 1]])
+    cast = session.asciicast
+    expect(cast).not_to include('shellfie:size')
+    expect(cast.lines.drop(1).map { |line| JSON.parse(line) }.select { |line| line[1] == 'r' }).to eq([[0.0, 'r', '5x2'], [1.0, 'r', '8x3'], [2.0, 'r', '4x2']])
+    expect(screens.call(read(*cast.lines.map { |line| JSON.parse(line) }))).to eq(screens.call(session))
   end
 
   it 'reads version 1 output with delays before the text' do

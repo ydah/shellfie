@@ -14,6 +14,8 @@ module Shellfie
       }mx
       MAX_PENDING_CONTROL_BYTES = 1_048_576
       SGR = /\A\e\[[\d;:]*m\z/
+      # A sequence that only Shellfie knows, for recordings of terminals that change their size.
+      SIZE = /\e_shellfie:size=(\d{1,3}x\d{1,3})\e\\/
       CONTINUATION = Object.new.freeze
       # Full-screen programs write millions of characters, and one string for each of them keeps the GC busy.
       ASCII = Array.new(128) { |code| code.chr(Encoding::UTF_8).freeze }.freeze
@@ -21,9 +23,14 @@ module Shellfie
       Cell = Struct.new(:text, :style)
       private_constant :Cell, :ASCII
 
-      attr_reader :row, :column, :rows, :columns
+      attr_reader :row, :column
+
+      def self.resize_sequence(columns, rows)
+        "\e_shellfie:size=#{columns}x#{rows}\e\\"
+      end
 
       def initialize(columns: 80, rows: 24, tab_width: 8, graphics_policy: 'ignore')
+        @largest_size = [columns, rows]
         @columns = columns
         @rows = rows
         @tab_width = tab_width
@@ -32,6 +39,15 @@ module Shellfie
         @discarding_control = nil
         @discard_control_tail = +''
         reset
+      end
+
+      # The size of the screen that holds every size that the terminal has.
+      def columns
+        @largest_size.first
+      end
+
+      def rows
+        @largest_size.last
       end
 
       def feed(text)
@@ -103,9 +119,39 @@ module Shellfie
 
       def restore_cursor
         @wrap_pending = false
-        @row, @column, parser, charsets, @active_charset, @origin = @saved_cursor
+        row, column, parser, charsets, @active_charset, @origin = @saved_cursor
+        @row = [row, @rows - 1].min
+        @column = [column, @columns - 1].min
         @charsets = charsets.dup
         use_parser(parser.dup)
+      end
+
+      # ponytail: cuts long lines off; wrap them again if recordings of shells look wrong after a change of size.
+      def resize(columns, rows)
+        columns = columns.clamp(1, @largest_size.first)
+        rows = rows.clamp(1, @largest_size.last)
+        @cells, @row = resized_cells(@cells, @row, columns, rows)
+        if @primary_state
+          cells, row, column, cursor = @primary_state
+          @primary_state = [*resized_cells(cells, row, columns, rows), [column, columns - 1].min, cursor, 0, rows - 1, false]
+        end
+        @tab_stops = @tab_stops.select { |stop| stop < columns } | (@columns...columns).select { |stop| (stop % @tab_width).zero? }
+        @columns = columns
+        @rows = rows
+        @column = [@column, columns - 1].min
+        @scroll_top = 0
+        @scroll_bottom = rows - 1
+        @wrap_pending = false
+      end
+
+      # Rows at the top go first, so that the cursor stays on the screen.
+      def resized_cells(cells, row, columns, rows)
+        hidden = [row - rows + 1, 0].max
+        kept = cells.drop(hidden).first(rows).map do |line|
+          width = line[columns].equal?(CONTINUATION) ? columns - 1 : [columns, line.size].min
+          line.first(width) + Array.new(columns - width)
+        end
+        [kept + Array.new(rows - kept.size) { Array.new(columns) }, row - hidden]
       end
 
       def blank_cell
@@ -184,6 +230,7 @@ module Shellfie
         when "\eD" then newline(reset_column: false)
         when "\eE" then newline
         when "\eM" then reverse_index
+        when SIZE then resize(*Regexp.last_match(1).split('x').map(&:to_i))
         when "\eH" then @tab_stops = (@tab_stops | [@column]).sort
         when /\A[\x00-\x1f\x7f]/ then nil
         else write(token)

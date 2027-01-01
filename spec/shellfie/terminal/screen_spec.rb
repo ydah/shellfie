@@ -4,6 +4,18 @@ require 'spec_helper'
 require 'shellfie/terminal/screen'
 
 RSpec.describe Shellfie::Terminal::Screen do
+  it 'changes its size within the largest one' do
+    resize = described_class.method(:resize_sequence)
+    screen = described_class.new(columns: 20, rows: 4)
+
+    screen.feed("one\r\ntwo\r\nabc日本\e7\e[?1049h#{resize.call(4, 2)}")
+    expect(screen.feed("\tx\r\n12345").lines).to eq(%w[1234 5])
+    expect(screen.feed("\e[?1049l").lines).to eq(%w[two abc])
+    expect(screen.feed("#{resize.call(20, 4)}\r\n\tx\e8y").lines).to eq(['two', 'abc', '       yx'])
+    expect([screen.columns, screen.rows]).to eq([20, 4])
+    expect(screen.feed("#{resize.call(999, 0)}\e[2J\e[H#{'z' * 21}").lines).to eq(['z'])
+  end
+
   it 'does not crash on arbitrary terminal bytes' do
     screen = described_class.new(columns: 20, rows: 2)
     random = Random.new(98_765)
