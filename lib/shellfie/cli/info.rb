@@ -98,6 +98,7 @@ module Shellfie
 
       def validate_render_config(input_file)
         config = Parser.parse(input_file)
+        warn_literal_escapes(config)
         mode = config.animated? ? 'animated' : 'static'
         { details: { version: 1, theme: config.theme, mode: mode }, summary: -> { render_summary(config, mode) } }
       end

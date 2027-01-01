@@ -27,6 +27,7 @@
 - Add `replay --from` and `--to` to render a part of a recording, or its screen at a given time.
 - Complete options and values such as themes, color schemes, and formats, not only command names, in bash, zsh, fish, and PowerShell.
 - Add DEC line drawing, absolute rows, character erase, scrolling, repeat, back-tab, tab stops, autowrap and origin modes, and full and soft reset to terminal emulation, and keep safe OSC 8 links from sessions.
+- Warn about color codes such as `\e[32m` that YAML keeps as text, because they are not in double quotes.
 
 ### Changed
 

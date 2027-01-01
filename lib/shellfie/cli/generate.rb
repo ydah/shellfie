@@ -86,7 +86,11 @@ module Shellfie
       end
 
       def read_input(input_file, options)
-        return read_configuration(input_file) unless options.text
+        unless options.text
+          config = read_configuration(input_file)
+          warn_literal_escapes(config) unless options.quiet
+          return config
+        end
 
         redacting(options) do |redaction|
           TextInput.parse(input_file, command: options.command, prompt: options.prompt, theme: options.theme, animate: options.animate,

@@ -145,6 +145,13 @@ module Shellfie
       path == directory || path.start_with?("#{directory}#{File::SEPARATOR}")
     end
 
+    # Commands may contain escapes for `printf`, but prompts and output are what a terminal shows.
+    def warn_literal_escapes(config)
+      text = [*config.lines, *config.frames].flat_map { |part| [part.prompt, part.output] }.join("\n")
+      escape = text[/\\(?:e|033|x1b)\[[\d;]*m/i]
+      warn "Warning: #{escape} is shown as text; write \"\\e[...m\" in double quotes for colors" if escape
+    end
+
     def warn_error(message)
       warn message
     end

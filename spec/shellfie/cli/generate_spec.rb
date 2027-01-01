@@ -412,6 +412,19 @@ RSpec.describe Shellfie::CLI do
   describe 'validate and inspect' do
     before { File.write('session.yml', "version: 2\nsteps:\n  - run: ls\noutputs:\n  - path: a.svg\n  - path: b.txt\n") }
 
+    it 'warns about color codes that YAML keeps as text' do
+      warning = ->(code) { "Warning: #{code} is shown as text; write \"\\e[...m\" in double quotes for colors\n" }
+      File.write('text.yml', "lines:\n  - output: |-\n      \\e[1;32mgreen\\e[0m\n")
+      File.write('prompt.yml', "frames:\n  - prompt: '\\033[31m$ '\n    type: ls\n")
+      File.write('fine.yml', "lines:\n  - prompt: \"\\e[32m$ \"\n    command: printf '\\e[31mred'\n  - output: 'a\\e[b'\n")
+
+      expect(shellfie('validate', 'text.yml')).to match([0, include('valid'), warning.call('\e[1;32m')])
+      expect(shellfie('generate', 'text.yml', '-o', '-', '--format', 'txt')).to eq([0, "\\e[1;32mgreen\\e[0m\n", warning.call('\e[1;32m')])
+      expect(shellfie('generate', 'text.yml', '-o', '-', '--format', 'txt', '--quiet')[2]).to eq('')
+      expect(shellfie('validate', 'prompt.yml')[2]).to eq(warning.call('\033[31m'))
+      expect(shellfie('validate', 'fine.yml')[2]).to eq('')
+    end
+
     it 'summarizes valid files' do
       expect(shellfie('validate', 'ok.yml')[1])
         .to match(/valid\n  Theme: macos\n.*Mode: static\n  Lines: 1\n  Estimated size: \d+x\d+\n  Logical size: 600x\d+ @1x\n\z/m)
