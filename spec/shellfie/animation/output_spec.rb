@@ -94,6 +94,47 @@ RSpec.describe 'animation output support' do
     end
   end
 
+  [false, true].each do |transparent|
+    it "makes the same #{transparent ? 'transparent' : 'opaque'} WebP in parts as at once" do
+      Dir.mktmpdir do |dir|
+        # The first two parts meet between screens that look the same, and the next ones where text disappears.
+        screens = ['one', "\e[31mtwo", "one\nlong line", 'same', "\e[0msame", "a\nb\nc", "\e[32mgreen", "much\nmore\ntext here", '', 'end']
+        frames = screens.each_with_index.map { |text, index| Shellfie::Frame.new(screen: text.split("\n"), delay: 100 * (index + 1)) }
+        config = Shellfie::Config.new(frames: frames, animation: { loop_count: 3 }, window: { width: 160, padding: 5, visible_lines: 3 })
+        read = lambda do |path|
+          Shellfie::Animation::Generator.new(config).generate(path, transparent: transparent)
+          [MiniMagick.convert { |convert| convert << path << '-depth' << '8' << 'rgba:-' },
+           MiniMagick.identify { |identify| identify.format('%T %W %H\n') << path }, File.binread(path)[/ANIM.{8}(..)/mn, 1]]
+        end
+        whole = read.call(File.join(dir, 'whole.webp'))
+        stub_const('Shellfie::Animation::Generator::MAX_WEBP_BATCH_PIXELS', 1)
+        joined = nil
+        allow(Shellfie::Animation::WebPFile).to receive(:join).and_wrap_original { |join, *args| joined = join.call(*args) }
+
+        expect(read.call(File.join(dir, 'parts.webp')) == whole).to be(true)
+        expect(joined).to be(true)
+      end
+    end
+  end
+
+  it 'does not join WebP files whose repeated image is cleared, or that are not animated' do
+    Dir.mktmpdir do |dir|
+      file = lambda do |name, *flags|
+        chunks = flags.map { |flag| ['ANMF', "#{"\0" * 12}\x0A\0\0#{flag.chr}".b] }
+        File.join(dir, name).tap { |path| Shellfie::Animation::WebPFile.send(:write, path, chunks) }
+      end
+      output = File.join(dir, 'out.webp')
+      join = ->(*paths) { Shellfie::Animation::WebPFile.join(paths.map { |path| [path, 10] }, output) }
+
+      expect(join.call(file.call('a', 0, 0), file.call('b', 1, 0))).to be(false)
+      expect(join.call(file.call('c'), file.call('b', 0, 0))).to be(false)
+      expect(File.exist?(output)).to be(false)
+      expect(join.call(file.call('a', 0, 1), file.call('b', 0, 0), file.call('c'))).to be(true)
+      # The image of the last file looks like the one before it, which takes its time.
+      expect(File.binread(output).scan(/ANMF.{16}(...)/mn).flatten).to eq(["\x0A\0\0", "\x0A\0\0", "\x14\0\0"].map(&:b))
+    end
+  end
+
   it 'finds the colors of thin lines in large regions that are sampled' do
     Dir.mktmpdir do |dir|
       black, red, green = ["\0\0\0\xFF", "\xFF\0\0\xFF", "\0\xFF\0\xFF"].map(&:b)

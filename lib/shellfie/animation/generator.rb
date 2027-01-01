@@ -11,6 +11,7 @@ require_relative '../rendering/format_resolver'
 require_relative 'ffmpeg_encoder'
 require_relative 'gif_file'
 require_relative 'gif_palette'
+require_relative 'webp_file'
 require_relative 'changed_regions'
 require_relative '../rendering/image_magick_command_builder'
 require_relative '../output_writer'
@@ -30,11 +31,12 @@ module Shellfie
       MAX_RAW_BYTES = 512 * 1024 * 1024
       # ImageMagick keeps every image that it reads, with about 16 bytes for each pixel.
       MAX_GIF_BATCH_PIXELS = 8_000_000
+      MAX_WEBP_BATCH_PIXELS = 16_000_000
       VIDEO_FORMATS = %w[mp4 webm].freeze
       # Videos repeat every frame until the next one, which takes much less time than drawing frames.
       VIDEO_FRAMES_PER_RENDER_FRAME = 10
-      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :MAX_GIF_BATCH_PIXELS, :VIDEO_FORMATS,
-                       :VIDEO_FRAMES_PER_RENDER_FRAME
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :MAX_GIF_BATCH_PIXELS, :MAX_WEBP_BATCH_PIXELS,
+                       :VIDEO_FORMATS, :VIDEO_FRAMES_PER_RENDER_FRAME
 
       attr_reader :config, :theme
 
@@ -201,6 +203,8 @@ module Shellfie
         return encode_video(images, output_path, format) if %w[mp4 webm apng].include?(format)
 
         entries = animation_entries(images)
+        return combine_to_webp(entries, output_path) if format == 'webp'
+
         regions = changed_regions(entries) if format == 'gif'
         palette = GIFPalette.new(config: config, theme: theme) if format == 'gif'
         write = lambda do |indexes, path|
@@ -227,7 +231,22 @@ module Shellfie
         second && first.size == 1 ? [first + second, *others] : [first, second, *others].compact
       end
 
-      def write_images(entries, indexes, output_path, format:, palette:, regions:)
+      def combine_to_webp(entries, output_path)
+        write = ->(indexes, path) { write_images(entries, indexes, path, format: 'webp') }
+        sizes = entries.map { |_delay, image| FrameFile.size(image[:path]) }.uniq
+        batch_size = [MAX_WEBP_BATCH_PIXELS / sizes.first.inject(:*), 4].max
+        return write.call(entries.each_index, output_path) if sizes.size > 1 || entries.size <= batch_size
+
+        # Every part after the first one repeats the last image of the part before it.
+        batches = entries.each_index.each_slice(batch_size).map { |indexes| ([indexes.first - 1, 0].max..indexes.last) }
+        parts = batches.each_with_index.map do |indexes, index|
+          [File.join(File.dirname(entries.first.last[:path]), "part_#{index}.webp"), indexes.drop(1).sum { |entry| entries[entry].first } * 10]
+        end
+        map_in_threads(batches.zip(parts.map(&:first)), &write)
+        write.call(entries.each_index, output_path) unless WebPFile.join(parts, output_path)
+      end
+
+      def write_images(entries, indexes, output_path, format:, palette: nil, regions: nil)
         Rendering::ImageMagickCommandBuilder.convert do |convert|
           convert.dispose(regions ? 'none' : 'background') if format == 'gif'
           convert.loop animation_loop_count
