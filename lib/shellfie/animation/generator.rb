@@ -31,11 +31,12 @@ module Shellfie
       MAX_RAW_BYTES = 512 * 1024 * 1024
       # ImageMagick keeps every image that it reads, with about 16 bytes for each pixel.
       MAX_GIF_BATCH_PIXELS = 4_000_000
+      MAX_GIF_DELAY = 65_535
       MAX_WEBP_BATCH_PIXELS = 8_000_000
       VIDEO_FORMATS = %w[mp4 webm].freeze
       # Videos repeat every frame until the next one, which takes much less time than drawing frames.
       VIDEO_FRAMES_PER_RENDER_FRAME = 10
-      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :MAX_GIF_BATCH_PIXELS, :MAX_WEBP_BATCH_PIXELS,
+      private_constant :FRAME_SLOTS, :MAX_FRAME_BATCH, :MAX_RAW_BYTES, :MAX_GIF_BATCH_PIXELS, :MAX_GIF_DELAY, :MAX_WEBP_BATCH_PIXELS,
                        :VIDEO_FORMATS, :VIDEO_FRAMES_PER_RENDER_FRAME
 
       attr_reader :config, :theme
@@ -205,6 +206,7 @@ module Shellfie
         entries = animation_entries(images)
         return combine_to_webp(entries, output_path) if format == 'webp'
 
+        entries = split_long_delays(entries) if format == 'gif'
         regions = changed_regions(entries) if format == 'gif'
         palette = GIFPalette.new(config: config, theme: theme, map: method(:map_in_threads)) if format == 'gif'
         write = lambda do |indexes, path|
@@ -367,6 +369,13 @@ module Shellfie
         end
         indexes[-1] = images.size - 1
         indexes.chunk(&:itself).map { |index, ticks| [ticks.size, images[index]] }
+      end
+
+      # GIF frames last up to 65,535 hundredths of a second, so longer ones repeat.
+      def split_long_delays(entries)
+        entries.flat_map do |delay, image|
+          Array.new(delay / MAX_GIF_DELAY) { [MAX_GIF_DELAY, image] } + [[delay % MAX_GIF_DELAY, image]].reject { |rest, _image| rest.zero? }
+        end
       end
 
       def warn_frame_count(frames)

@@ -94,6 +94,18 @@ RSpec.describe 'animation output support' do
     end
   end
 
+  it 'keeps pauses in GIFs that are longer than one frame can be' do
+    config = Shellfie::Config.new(frames: [Shellfie::Frame.new(output: 'one', delay: 655_350), Shellfie::Frame.new(output: 'two', delay: 1_500_000)],
+                                  animation: { final_delay: 100 })
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'long.gif')
+      Shellfie::Animation::Generator.new(config).generate(path)
+      delays = MiniMagick.identify { |identify| identify.format('%T ') << path }.split.map(&:to_i)
+      expect(delays.sum).to be_within(50).of(65_535 + 150_000)
+      expect(delays.max).to eq(65_535)
+    end
+  end
+
   [false, true].each do |transparent|
     it "makes the same #{transparent ? 'transparent' : 'opaque'} WebP in parts as at once" do
       Dir.mktmpdir do |dir|
