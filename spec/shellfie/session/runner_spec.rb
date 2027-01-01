@@ -94,6 +94,24 @@ unless Gem.win_platform?
       end
     end
 
+    it 'asks for the exit status only after the prompt, and also when the prompt has changed' do
+      runner = described_class.new(session_config([{ run: 'sleep 0.3; (exit 3)', visibility: 'visible' },
+                                                   { run: "PS1='> '" }, { run: '(exit 4)' }]))
+      before = []
+      allow(runner).to receive(:start_pty).and_wrap_original do |start|
+        start.call
+        slave = runner.instance_variable_get(:@slave)
+        allow(slave).to receive(:write).and_wrap_original do |write, text|
+          before << runner.instance_variable_get(:@buffer).lines.last if text.include?('__SF_')
+          write.call(text)
+        end
+      end
+
+      expect(runner.run.events.map { |event| event[:status] }).to eq([3, 0, 4])
+      expect(before.first).to match(/\$ \e\]9;\h+\a\z/)
+      expect(before.last).to end_with('> ')
+    end
+
     it 'records typed text at its speed, in frames that are long enough to show' do
       typed = lambda do |text, speed, **options|
         events = run_session([{ type: text, speed: speed }], **options).events

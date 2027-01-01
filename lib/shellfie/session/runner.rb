@@ -428,12 +428,28 @@ module Shellfie
       end
 
       def finish_command(start, timeout:)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+        wait_for_finished_program(deadline) if @prompt_seen
         marker = "__SF_#{SecureRandom.hex(6)}__"
         marker_command = "printf '\\n#{marker}:%s\\n' \"$?\""
         @slave.write("#{marker_command}\n")
-        match = wait_for(/#{Regexp.escape(marker)}:(\d+)/, timeout: timeout, offset: start)
+        match = wait_for(/#{Regexp.escape(marker)}:(\d+)/, timeout: timeout, deadline: deadline, offset: start)
         wait_for_next_prompt(start + match.pre_match.bytesize)
         [without_marker_command(match.pre_match, marker_command), match[1].to_i]
+      end
+
+      # What is typed while a program runs or the shell prints its prompt would mix with their output. Shells in other
+      # shells and changed prompts do not print the end of our prompt, so they only have to be quiet.
+      def wait_for_finished_program(deadline)
+        size = since = nil
+        until regex_match(prompt_pattern, buffer_from(@prompt_wait_offset))
+          raise_reader_error
+          now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          size, since = buffer_size, now if size != buffer_size
+          return if now >= deadline || now - since >= (foreground_shell? ? 0.3 : 1.7)
+
+          @mutex.synchronize { @condition.wait(@mutex, 0.05) }
+        end
       end
 
       # The shell shows the marker command after a prompt, in several lines when it is long. While a program still runs,
@@ -488,9 +504,11 @@ module Shellfie
       end
 
       def wait_for_prompt(timeout)
-        marker = Regexp.escape(prompt_end)
-        pattern = %r{#{marker}(?:\e\[[0-9;?]*[ -/]*[@-~])*\z}
-        wait_for(pattern, timeout: timeout, offset: @prompt_wait_offset, prompt: true)
+        wait_for(prompt_pattern, timeout: timeout, offset: @prompt_wait_offset, prompt: true)
+      end
+
+      def prompt_pattern
+        %r{#{Regexp.escape(prompt_end)}(?:\e\[[0-9;?]*[ -/]*[@-~])*\z}
       end
 
       def wait_for_exit(timeout:)
@@ -585,8 +603,8 @@ module Shellfie
         end
       end
 
-      def wait_for(pattern, timeout:, screen: false, line: false, offset: 0, prompt: false)
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      def wait_for(pattern, timeout:, deadline: Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout,
+                   screen: false, line: false, offset: 0, prompt: false)
         loop do
           raise_reader_error
           text = screen || line ? live_screen_text : buffer_from(offset)
