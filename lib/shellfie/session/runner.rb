@@ -141,6 +141,7 @@ module Shellfie
         @prompt_wait_offset = 0
         @prompt_seen = wait_for_first_prompt
         wait_for_quiet(0.1)
+        @line_editor = @prompt_seen && !@slave.echo?
         @first_prompt = buffer_from(0)[/[^\n]*\z/] if @prompt_seen
         clear_buffer
         @recorded_offset = 0
@@ -430,6 +431,7 @@ module Shellfie
       def finish_command(start, timeout:)
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
         wait_for_finished_program(deadline) if @prompt_seen
+        wait_for_line_editor
         marker = "__SF_#{SecureRandom.hex(6)}__"
         marker_command = "printf '\\n#{marker}:%s\\n' \"$?\""
         @slave.write("#{marker_command}\n")
@@ -462,8 +464,19 @@ module Shellfie
       # The output before the marker already ends with a prompt, so this one must not become a part of the next step.
       def wait_for_next_prompt(offset)
         wait_for(/#{Regexp.escape(prompt_end)}/, timeout: 1, offset: offset) if @prompt_seen
+        wait_for_line_editor
       rescue ExecutionError
         @prompt_seen = false
+      end
+
+      # Ksh shows its prompt up to 30 ms before it turns the echo of the terminal off, so early input would show twice.
+      def wait_for_line_editor
+        return unless @line_editor
+
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.2
+        sleep(0.001) while @slave.echo? && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+      rescue SystemCallError
+        nil
       end
 
       # Shells count the width of the prompt to wrap long commands. Only Bash, which can also be `sh`, knows \[ and \].

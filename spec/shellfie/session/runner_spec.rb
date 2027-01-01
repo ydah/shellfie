@@ -112,6 +112,21 @@ unless Gem.win_platform?
       expect(before.last).to end_with('> ')
     end
 
+    it 'waits until the shell has turned the echo of the terminal off, but not forever' do
+      runner = offline_runner
+      terminal = instance_double(IO)
+      allow(terminal).to receive(:echo?).and_return(true, true, false)
+      runner.instance_variable_set(:@slave, terminal)
+      runner.send(:wait_for_line_editor)
+      expect(terminal).not_to have_received(:echo?)
+
+      runner.instance_variable_set(:@line_editor, true)
+      runner.send(:wait_for_line_editor)
+      expect(terminal).to have_received(:echo?).exactly(3).times
+      allow(terminal).to receive(:echo?).and_return(true)
+      expect { runner.send(:wait_for_line_editor) }.to(change { Process.clock_gettime(Process::CLOCK_MONOTONIC) }.by(be_between(0.2, 2)))
+    end
+
     it 'records typed text at its speed, in frames that are long enough to show' do
       typed = lambda do |text, speed, **options|
         events = run_session([{ type: text, speed: speed }], **options).events
