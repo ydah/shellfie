@@ -127,6 +127,12 @@ Repeat `-o` to save the same result in several formats, such as `-o demo.gif -o 
 
 Animated formats type the command and play its output with the original timing, scrolling after 40 lines. `--columns N` and `--rows N` change the size of the terminal. `--idle-time-limit SECONDS` shortens long waits, `--playback-speed` changes the pace, and `--framerate 5` shows at most five frames in a second, which makes smaller files. With `--head` or `--tail`, the output appears at once. `-o demo.cast` writes an asciinema recording.
 
+`--redact TEXT` covers names, paths, or tokens with asterisks, in the command and its output, and `--redact '/token=\S+/'` covers what a regular expression matches within a line. It works in `run --`, `generate --text`, and `replay`, and can be repeated. Check the result before you share it: text that a full-screen program draws in pieces is not found.
+
+```bash
+shellfie run -o deploy.gif --redact "$USER" --redact '/token=\S+/' -- ./deploy.sh
+```
+
 `generate - --text` reads output from a pipe. Most programs drop colors there, so ask for them with options such as `--color=always`.
 
 ### Output Formats
@@ -366,6 +372,7 @@ A frame `delay` is applied after its action; on a `type` frame it overrides `ani
 | `--head N`, `--tail N` | Keep only the first or last lines of the output of `--text` or `run --` |
 | `--highlight LINES` | Highlight lines of the output of `--text` or `run --`, such as `3,5-7` or `/error/i` |
 | `--line-numbers` | Number the lines of the output of `--text` or `run --` |
+| `--redact TEXT` | Cover text or what a pattern such as `/token=\S+/` matches with asterisks, with `--text`, `run --`, or `replay`; repeatable |
 | `--title TEXT` | Override the window title |
 | `-t, --theme NAME` | Override the theme |
 | `--color-scheme NAME` | Override the color scheme |

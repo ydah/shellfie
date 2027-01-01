@@ -9,6 +9,7 @@
 - Add `--head` and `--tail` to `generate --text` and `run --` to shorten long output of up to 32 MB.
 - Add `--highlight` to `generate --text` and `run --` to mark lines of the output by number or by a pattern such as `/error/i`.
 - Add `--line-numbers` to `generate --text` and `run --`.
+- Add `--redact` to `generate --text`, `run --`, and `replay` to cover names, paths, or tokens by text or by a pattern.
 - Add `--prompt` to `generate --text` and `run --` to replace the `$ ` in front of the command.
 - Show the colors of every theme and color scheme in `themes` when it writes to a terminal.
 - Add `--title`, `--font`, and `--font-size` to `generate`, `run`, `record`, and `replay`.

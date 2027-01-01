@@ -216,6 +216,26 @@ RSpec.describe Shellfie::CLI do
       expect(output.find { |event| event.last == "b\r\n" }.first).to be_between(0.15, 0.45)
     end
 
+    it 'redacts the command and the output in every format, and warns about patterns that match nothing' do
+      script = 'printf "pass h\165n"; sleep 0.3; printf "t\145r2 Ann\n"; : hunter2'
+      options = ['--redact', 'hunter2', '--redact', '/\bann\b/i']
+      [%w[txt], %w[json --animate], %w[cast], %w[svg], %w[svg --animate], %w[html]].each do |format, *more|
+        status, output, = shellfie('run', '-o', '-', '--format', format, *more, *options, '--', script)
+        expect(status).to eq(0)
+        expect(output).not_to match(/hun|ter2|\bAnn\b/), format
+        expect(output).to include('pass ***')
+      end
+      File.write('a.cast', shellfie('run', '-o', '-', '--format', 'cast', '--title', 'hunter2', '--', script)[1])
+      %w[cast txt].each do |format|
+        expect(shellfie('replay', 'a.cast', '-o', '-', '--format', format, *options)[1]).not_to match(/hun|ter2|\bAnn\b/)
+      end
+
+      expect(shellfie('run', '-o', '-', '--format', 'txt', '--redact', 'absent', '--', 'echo hi'))
+        .to eq([0, "$ echo hi\nhi\n", "Warning: nothing to redact matches /absent/\n"])
+      expect(shellfie('run', 'session.yml', '--redact', 'x')).to eq([1, '', "Error: --redact requires a command after --\n"])
+      expect(shellfie('run', '-o', 'a.svg', '--redact', '/(/', '--', 'true').last).to start_with('Error: redact pattern is invalid')
+    end
+
     it 'gives the program a terminal of the requested size' do
       size = ->(*options) { shellfie('run', '-o', '-', '--format', 'txt', *options, '--', 'stty size <&1')[1].lines.last }
       expect(size.call).to eq("40 100\n")

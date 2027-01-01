@@ -16,6 +16,7 @@ module Shellfie
       :tail,
       :highlight,
       :line_numbers,
+      :redact,
       :prompt,
       :columns,
       :rows,

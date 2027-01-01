@@ -69,6 +69,7 @@ RSpec.describe Shellfie::CLI do
       %w[ok.yml -o new.svg --tail 2] => [1, '--head and --tail require --text'],
       %w[ok.yml -o new.svg --highlight 2] => [1, '--highlight requires --text'],
       %w[ok.yml -o new.svg --line-numbers] => [1, '--line-numbers requires --text'],
+      %w[ok.yml -o new.svg --redact x] => [1, '--redact requires --text'],
       %w[ok.yml -o new.gif --text --animate --line-numbers] => [1, '--line-numbers requires a still image'],
       %w[ok.yml -o new.svg --transparent --background fff] => [1, '--transparent cannot be combined with --background'],
       %w[ok.yml -o new.svg --text --highlight 3-2] => [2, 'highlight must be line numbers, such as 3,5-7'],

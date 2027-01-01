@@ -210,6 +210,7 @@ module Shellfie
             opts.banner = 'Usage: shellfie replay SESSION.json|RECORDING.cast [options]'
             session_output_options(opts, options)
             pace_options(opts, options)
+            redact_option(opts, options, 'the recording')
             { from: 'Start', to: 'Stop' }.each do |name, verb|
               opts.on("--#{name} SECONDS", Float, "#{verb} at this time of the recording") do |value|
                 raise ValidationError, "#{name} must not be negative" if value.negative?
@@ -256,6 +257,16 @@ module Shellfie
             options.highlight = value.start_with?('/') ? parse_pattern(value) : parse_line_ranges(value)
           end
           opts.on('--line-numbers', "Number the lines of the output of #{source}") { options.line_numbers = true }
+          redact_option(opts, options, "the output of #{source}")
+        end
+
+        def redact_option(opts, options, source)
+          opts.on('--redact TEXT', "Cover TEXT in #{source} with asterisks, such as my-name or /token=\\S+/; repeatable") do |value|
+            raise ValidationError, 'redact must not be empty' if value.empty?
+
+            pattern = value.match?(%r{\A/.+/i?\z}) ? parse_pattern(value, 'redact') : Regexp.new(Regexp.escape(Terminal::TextMetrics.utf8(value)))
+            options.redact = [*options.redact, pattern]
+          end
         end
 
         def appearance_options(opts, options)
@@ -361,13 +372,13 @@ module Shellfie
           end
         end
 
-        def parse_pattern(value)
+        def parse_pattern(value, name = 'highlight')
           pattern, ignore_case = Terminal::TextMetrics.utf8(value).match(%r{\A/(.+)/(i?)\z})&.captures
-          raise ValidationError, 'highlight pattern must look like /error/ or /error/i' unless pattern
+          raise ValidationError, "#{name} pattern must look like /error/ or /error/i" unless pattern
 
           Regexp.new(pattern, ignore_case == 'i')
         rescue RegexpError => e
-          raise ValidationError, "highlight pattern is invalid: #{e.message}"
+          raise ValidationError, "#{name} pattern is invalid: #{e.message}"
         end
 
         def parse_jobs(value)

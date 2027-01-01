@@ -48,6 +48,7 @@ module Shellfie
         raise ConfigError, '--head and --tail require --text' if (options.head || options.tail) && !options.text
         raise ConfigError, '--highlight requires --text' if options.highlight && !options.text
         raise ConfigError, '--line-numbers requires --text' if options.line_numbers && !options.text
+        raise ConfigError, '--redact requires --text' if options.redact && !options.text
         raise ConfigError, 'Output is required when reading stdin' if !options.output && input_files.include?('-')
         if to_stdout && input_files.size > 1
           raise ConfigError,
@@ -87,9 +88,21 @@ module Shellfie
       def read_input(input_file, options)
         return read_configuration(input_file) unless options.text
 
-        TextInput.parse(input_file, command: options.command, prompt: options.prompt, theme: options.theme, animate: options.animate,
-                                    head: options.head, tail: options.tail, highlight: options.highlight,
-                                    line_numbers: options.line_numbers, font: font_overrides(options))
+        redacting(options) do |redaction|
+          TextInput.parse(input_file, command: options.command, prompt: options.prompt, theme: options.theme, animate: options.animate,
+                                      head: options.head, tail: options.tail, highlight: options.highlight, redaction: redaction,
+                                      line_numbers: options.line_numbers, font: font_overrides(options))
+        end
+      end
+
+      # A pattern that matches nothing may be a typing error, which would leave the text visible.
+      def redacting(options)
+        return yield unless options.redact
+
+        redaction = Terminal::Redaction.new(options.redact)
+        yield(redaction).tap do
+          redaction.unused.each { |pattern| warn "Warning: nothing to redact matches #{pattern.inspect}" }
+        end
       end
 
       def read_configuration(input_file)

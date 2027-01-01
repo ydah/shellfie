@@ -11,7 +11,7 @@ module Shellfie
       private
 
       def run_session(options)
-        option = %i[prompt head tail highlight line_numbers columns rows idle_time_limit framerate].find { |name| options[name] }
+        option = %i[prompt head tail highlight line_numbers columns rows idle_time_limit framerate redact].find { |name| options[name] }
         raise ConfigError, "--#{option.to_s.tr('_', '-')} requires a command after --" if option
 
         capture_live_session(options, recording: false)
@@ -36,12 +36,16 @@ module Shellfie
         size = { columns: options.columns || Program::COLUMNS, rows: options.rows || Program::ROWS }
         events, status = Program.run(@program, **size, max_bytes: TextInput.max_bytes(options))
         warn "Command exited with status #{status.exitstatus || status.termsig}" unless status.success? || options.quiet
-        resolved.each { |output| render_program_output(events, output, size: size, options: options) }
+        command = Program.command_line(@program)
+        redacting(options) do |redaction|
+          events = redaction.events(events) if redaction
+          command = redaction.apply([command]).first if redaction
+        end
+        resolved.each { |output| render_program_output(events, output, command: command, size: size, options: options) }
       end
 
-      def render_program_output(events, resolved_output, size:, options:)
+      def render_program_output(events, resolved_output, command:, size:, options:)
         path, format, output = resolved_output
-        command = Program.command_line(@program)
         animate = output[:animate]
         cast = %w[asciicast cast].include?(format)
         if (animate || cast) && !options.head && !options.tail
@@ -119,8 +123,10 @@ module Shellfie
 
         resolved = resolve_session_outputs([], base_dir: Dir.pwd, options: options)
         still = resolved.none? { |_path, format, output| output[:animate] || %w[asciicast cast].include?(format) }
-        session = Session::Cassette.read(input, idle_limit: options.idle_time_limit, framerate: options.framerate,
-                                                from: options.from, to: options.to, still: still)
+        session = redacting(options) do |redaction|
+          Session::Cassette.read(input, idle_limit: options.idle_time_limit, framerate: options.framerate,
+                                        from: options.from, to: options.to, still: still, redaction: redaction)
+        end
         preflight_session_artifacts(resolved, nil, nil, options: options, input_path: input)
         render_session_outputs(session, [], base_dir: Dir.pwd, theme: options.theme || 'macos', render: {},
                                             options: options, resolved: resolved)

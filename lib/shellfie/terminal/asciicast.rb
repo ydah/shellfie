@@ -3,6 +3,7 @@
 require 'json'
 require_relative '../config'
 require_relative '../errors'
+require_relative 'redaction'
 require_relative 'screen'
 
 module Shellfie
@@ -36,7 +37,7 @@ module Shellfie
       end
 
       # Still images only need the last screen, so `still` joins the whole output.
-      def parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil, still: false)
+      def parse(content, idle_limit: nil, framerate: nil, from: nil, to: nil, still: false, redaction: nil)
         header, *records = version1(content) || parse_lines(content)
         raise TypeError, 'events must be arrays' unless records.all?(Array)
 
@@ -46,12 +47,15 @@ module Shellfie
         raise ArgumentError, 'invalid terminal size' unless columns.between?(1, 500) && rows.between?(1, 200)
 
         events = output_events(records, relative: relative)
+        events = redaction.events(events) if redaction
         idle_limit ||= header['idle_time_limit']
         events = limit_idle(events, Float(idle_limit)) if idle_limit
         events = clip(events, from, to)
         events = still ? join_events(events) : fit_frames(events, columns, rows, framerate: framerate)
         status = records.reverse.find { |_time, kind, _data| kind == 'x' }&.last
-        { columns: columns, rows: rows, title: (header['title'] || 'Terminal Session').to_s,
+        title = (header['title'] || 'Terminal Session').to_s
+        title = redaction.apply([title]).first if redaction
+        { columns: columns, rows: rows, title: title,
           events: events, exit_status: status && Integer(status) }
       rescue JSON::ParserError, KeyError, IndexError, TypeError, NoMethodError, ArgumentError => e
         raise ParseError, "Invalid asciicast recording: #{e.message}"

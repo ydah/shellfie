@@ -21,8 +21,11 @@ module Shellfie
 
       module_function
 
-      def parse(path, **options)
-        config(read(path, max_bytes(options)), **options)
+      def parse(path, redaction: nil, command: nil, **options)
+        text = read(path, max_bytes(options))
+        text = redaction.apply([text]).first if redaction
+        command = redaction.apply([command]).first if redaction && command
+        config(text, command: command, **options)
       end
 
       def max_bytes(options)
