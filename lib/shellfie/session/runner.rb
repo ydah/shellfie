@@ -359,14 +359,19 @@ module Shellfie
       def type(text, step)
         flush_pending
         delay = typing_delay(step[:speed])
-        start = buffer_size
-        Terminal::TextMetrics.graphemes(text).each do |grapheme|
-          @slave.write(grapheme)
-          sleep(delay) if delay.positive?
+        graphemes = Terminal::TextMetrics.graphemes(text)
+        # Every event is one frame. Text to redact stays in one event, so that `redact` finds it.
+        size = redact(text) == text ? (Terminal::Asciicast::MIN_FRAME_SECONDS / delay).ceil : graphemes.size
+        graphemes.each_slice([size, 1].max).with_index(1) do |typed, count|
+          typed.each do |grapheme|
+            @slave.write(grapheme)
+            sleep(delay)
+          end
+          wait_for_quiet(0.03) if count * size >= graphemes.size
+          start = @recorded_offset
+          output, @recorded_offset = buffer_snapshot_from(start)
+          record(output, delay: delay * typed.size, visible: @visible)
         end
-        wait_for_quiet(0.03)
-        typed, @recorded_offset = buffer_snapshot_from(start)
-        record(typed, delay: delay * Terminal::TextMetrics.graphemes(text).size, visible: @visible)
       end
 
       def key(name, step)

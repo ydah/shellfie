@@ -171,7 +171,7 @@ RSpec.describe Shellfie::Session::Cassette do
     full = Array.new(21) { { text: "\e[H#{'x' * 100_000}", delay: 1, visible: true } }
     build = ->(count) { Shellfie::Session::Recording.new(columns: 500, rows: 200, events: full.first(count)).editable_config }
     expect(build.call(20)['frames'].size).to eq(20)
-    expect { build.call(21) }.to raise_error(Shellfie::ResourceLimitError, /max 2000000 characters/)
+    expect(build.call(21)['frames'].size).to be_between(10, 20)
   end
 
   it 'renders terminal overwrites as screen snapshots and preserves ANSI style' do
@@ -187,12 +187,18 @@ RSpec.describe Shellfie::Session::Cassette do
     expect(config.frames.first.screen.join).to include("\e[31m")
   end
 
-  it 'bounds session snapshots while constructing exports' do
-    events = Array.new(501) { { text: "x\r", delay: 0.01, visible: true } }
-    session = Shellfie::Session::Recording.new(columns: 20, rows: 4, events: events)
+  it 'uses fewer frames for long sessions, which still show the same time and last screen' do
+    { 501 => 'x', 400 => 'long line ' * 49 }.each do |size, text|
+      events = Array.new(size) { |index| { text: "\r#{index}#{text}", delay: 0.05, visible: true } }
+      session = Shellfie::Session::Recording.new(columns: 500, rows: 20, events: [{ text: 'hidden', delay: 9, visible: false }, *events])
+      limits = Shellfie::Config::DEFAULTS[:limits]
+      stub_const('Shellfie::Config::DEFAULTS', Shellfie::Config::DEFAULTS.merge(limits: limits.merge(max_characters: 100_000)))
 
-    expect { session.render_config(theme: 'macos', animated: true) }
-      .to raise_error(Shellfie::ResourceLimitError, /session frames/)
-    expect { session.editable_config }.to raise_error(Shellfie::ResourceLimitError, /session frames/)
+      frames = session.render_config(theme: 'macos', animated: true).frames
+      expect(frames.size).to be_between(100, 499)
+      expect(frames.sum(&:delay)).to eq(size * 50)
+      expect(frames.last.screen.first).to start_with((size - 1).to_s)
+      expect(session.editable_config['frames'].size).to eq(frames.size)
+    end
   end
 end

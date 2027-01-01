@@ -51,9 +51,8 @@ module Shellfie
       end
 
       def editable_config
-        frames = []
-        each_snapshot do |event, snapshot|
-          frames << {
+        frames = snapshots.map do |event, snapshot|
+          {
             'screen' => snapshot,
             'delay' => [(event[:delay].to_f * 1_000).round, 1].max
           }
@@ -97,9 +96,8 @@ module Shellfie
       def animated_render_config(base, lines)
         raise ValidationError, 'Captured screens cannot be rendered as animations' if lines
 
-        frames = []
-        each_snapshot do |event, snapshot|
-          frames << Frame.new(screen: snapshot, delay: [(event[:delay].to_f * 1_000).round, 1].max)
+        frames = snapshots.map do |event, snapshot|
+          Frame.new(screen: snapshot, delay: [(event[:delay].to_f * 1_000).round, 1].max)
         end
         Shellfie::Config.new(**base, frames: frames)
       end
@@ -109,11 +107,21 @@ module Shellfie
         Shellfie::Config.new(**base, lines: rendered_lines.map { |line| Line.new(output: line) })
       end
 
-      def each_snapshot
+      # Long sessions with much typing would exceed the limits, so they get fewer frames.
+      def snapshots
+        each_snapshot(events).to_a
+      rescue ResourceLimitError
+        visible = events.select { |event| event.fetch(:visible, true) }
+        each_snapshot(Terminal::Asciicast.fit_frames(visible, screen.columns, screen.rows)).to_a
+      end
+
+      def each_snapshot(events)
+        return to_enum(:each_snapshot, events) unless block_given?
+
         replay = Terminal::Screen.new(columns: screen.columns, rows: screen.rows)
         count = characters = 0
         events.each do |event|
-          next unless event[:visible]
+          next unless event.fetch(:visible, true)
 
           text = event[:text].to_s
           next if text.empty? && !event[:delay].to_f.positive?

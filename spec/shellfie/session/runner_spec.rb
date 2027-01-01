@@ -94,6 +94,20 @@ unless Gem.win_platform?
       end
     end
 
+    it 'records typed text at its speed, in frames that are long enough to show' do
+      typed = lambda do |text, speed, **options|
+        events = run_session([{ type: text, speed: speed }], **options).events
+        [events.map { |event| event[:text] }, events.map { |event| event[:delay].round(3) }]
+      end
+
+      texts, delays = typed.call('ab 日本', '20cps')
+      expect(texts.join).to end_with('ab 日本')
+      expect([texts.size, delays]).to eq([5, [0.05] * 5])
+      expect(typed.call('a' * 90, '100cps').last).to eq([0.04] * 22 + [0.02])
+      # Text to redact is never visible in part.
+      expect(typed.call('my secret', '50cps', redact: ['secret']).first.join).to end_with('my [REDACTED]')
+    end
+
     it 'redacts text whose style changes, or that several steps print' do
       config = Shellfie::Session::Config.new(
         {
