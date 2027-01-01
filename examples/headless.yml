@@ -3,7 +3,7 @@ theme: macos
 headless: true
 
 window:
-  width: 500
+  width: 560
   padding: 15
 
 lines:
